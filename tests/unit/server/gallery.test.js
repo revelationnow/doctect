@@ -155,6 +155,21 @@ describe('gallery', () => {
         expect(detail.body.project.downloadCount).toBe(1);
     });
 
+    it('gzips the state for clients that accept it, and only for them', async () => {
+        const path = `/api/gallery/${publicId}/state`;
+        const [zipped, plain] = await Promise.all([request(app).get(path).set('Accept-Encoding', 'gzip'),
+            request(app).get(path).set('Accept-Encoding', 'identity')]);
+        expect(zipped.headers['content-encoding']).toBe('gzip');
+        expect(plain.headers['content-encoding']).toBeUndefined();
+        for (const res of [zipped, plain]) {
+            expect(res.status).toBe(200);
+            expect(res.headers['content-type']).toMatch(/^application\/json/);
+            expect(res.headers.vary).toMatch(/Accept-Encoding/);
+        }
+        expect(zipped.body).toEqual(plain.body);
+        expect(Number(zipped.headers['content-length'])).toBeLessThan(Number(plain.headers['content-length']));
+    });
+
     it('accepts reports', async () => {
         const res = await request(app).post(`/api/gallery/${publicId}/report`).send({ reason: 'spam' });
         expect(res.status).toBe(201);

@@ -126,13 +126,14 @@ function EditorRoute() {
       galleryOpen={galleryOpen}
       onGalleryOpenSettled={() => navigate('/app', { replace: true, state: null })}
       onBackToGallery={id => navigate(`/gallery/${id}`, { replace: true })}
-      renderEditor={({ store, initialWorkspace, initialWarnings, onWorkspaceChange, onReady }) => (
+      renderEditor={({ store, initialWorkspace, initialWarnings, onWorkspaceChange, onReady, openAt }) => (
         <EditorPage
           store={store}
           initialWorkspace={initialWorkspace}
           initialWarnings={initialWarnings}
           onWorkspaceChange={onWorkspaceChange}
           onReady={onReady}
+          openAt={openAt}
         />
       )}
     />

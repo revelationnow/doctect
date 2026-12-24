@@ -6,6 +6,9 @@ import * as validation from './localWorkspace/validation';
 /** Gallery Direct Open: what "Open in editor" hands the /app route in history state. */
 export interface GalleryOpenRequest { galleryId: string; targetProjectId: string; name: string }
 
+/** Gallery View First: the page and variant the editor should show, carried over from the viewer. */
+export interface EditorOpenAt { projectId: string; nodeId: string; variantId: string }
+
 const TARGET_ID = /^proj_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Navigate at once; the editor's bootstrap gate fetches and creates the project behind its loading screen. */

@@ -80,7 +80,9 @@ And then there's the column of action buttons — [**Open in editor**](/docs/ref
 
 ## Open in Editor — yours, instantly
 
-**Open in editor** does exactly what it says: it loads the project's published version into your own editor as a new tab, sitting alongside whatever you already had open. No account, no confirmation, no waiting. From that moment it behaves like any project you built yourself — the same sidebar hierarchy, templates, and export buttons you used in [your first preset project](/docs/getting-started/first-project-from-preset), except the pages were designed by someone else.
+**Open in editor** does exactly what it says: it loads the project's published version into your own editor as a new tab, sitting alongside whatever you already had open. No account, no confirmation. From that moment it behaves like any project you built yourself — the same sidebar hierarchy, templates, and export buttons you used in [your first preset project](/docs/getting-started/first-project-from-preset), except the pages were designed by someone else.
+
+A large planner takes a little while to save into your browser. You don't have to wait to look at it: its pages appear first, **view only**, under a thin bar with a rough estimate of the time left. Turn pages, follow the planner's own links, or switch variant. When the save finishes, the full editor opens on the page you were viewing.
 
 The important word is *yours*. What lands in your editor is a **copy with no strings attached**: it lives in your browser like any local project, and it keeps **no link back to the original**. Edit every page, delete half the hierarchy, export PDFs — the published project never knows, and nothing you do can touch it. There is deliberately no "update from the original" or "send changes back" on a copy like this.
 

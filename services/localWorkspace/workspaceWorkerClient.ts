@@ -20,6 +20,11 @@ export class WorkspaceWorkerError extends Error {
     super(code); this.name = 'WorkspaceWorkerError';
   }
 }
+const REQUEST_TIMEOUT_MS = 30_000;
+/** Creating a project stores every record of it, so a large one on a slow device needs far longer than any other request. */
+const CREATE_PROJECT_TIMEOUT_MS = 120_000;
+const timeoutFor = (expected: ExpectedWorkerResponse): number => expected.context.requestType === 'workspace-command'
+  && expected.workspaceIntent === 'create-and-activate-project' ? CREATE_PROJECT_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
 let nextRequest = 0; let nextEpoch = 0;
 const clientLiveness = new WeakMap<WorkspaceWorkerClient, (admissionId?: number) => boolean>();
 const clientInvalidation = new WeakMap<WorkspaceWorkerClient, (listener: () => void) => () => void>();
@@ -81,7 +86,7 @@ export function createWorkspaceWorkerClient(factory: WorkspaceWorkerFactory = de
         || 'admissionId' in context && context.admissionId === editingAdmission
         && ['workspace-fence', 'workspace-command', 'workspace-recovery-commit', 'document-batch', 'preferences', 'structural-command', 'replace-document'].includes(context.requestType)) invalidateEditing();
       return new Promise((resolve, reject) => {
-        const p: Pending = { expected, resolve, reject, posted: false, timer: setTimeout(() => stop('timeout'), 30_000) };
+        const p: Pending = { expected, resolve, reject, posted: false, timer: setTimeout(() => stop('timeout'), timeoutFor(expected)) };
         pending.set(requestId, p);
         if (!worker) {
           try {

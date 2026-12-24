@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { NormalizedWorkspaceBootstrapGate } from '../../components/workspace/NormalizedWorkspaceBootstrapGate';
 import type { WorkspaceBootstrapGateProps } from '../../components/workspace/WorkspaceBootstrapGate';
 import type { WorkspaceBootstrapResult, WorkspaceSnapshot } from '../../services/localWorkspace/contracts';
+import { CURRENT_SCHEMA_VERSION } from '../../services/migration';
 import * as validation from '../../services/localWorkspace/validation';
 import { deferred, fakeStore, readyResult, recoveryResult, workspaceRecovery, workspaceSnapshot, type FakeLocalWorkspaceStore } from '../helpers/fakeLocalWorkspaceStore';
 
@@ -295,4 +296,83 @@ it('leaves a plain bootstrap unchanged: the phase screen, then the editor with n
   expect(screen.queryByRole('main')).not.toBeInTheDocument();
   expect(store.commit).not.toHaveBeenCalled();
   expect(loadGalleryProject).not.toHaveBeenCalled();
+});
+
+// Gallery View First: a large download is shown, view only, while it is stored.
+const page = (id: string, parentId: string | null, children: string[] = []) => ({ id, parentId, type: 'page', title: `Page ${id}`, data: {}, children });
+const largeState = () => {
+  const days = Array.from({ length: 4000 }, (_, index) => `d${index}`);
+  return { schemaVersion: CURRENT_SCHEMA_VERSION, rootId: 'root', selectedNodeId: 'root', activeVariantId: 'v',
+    nodes: Object.fromEntries([page('root', null, days), ...days.map(id => page(id, 'root'))].map(node => [node.id, node])),
+    variants: { v: { id: 'v', name: 'V', templates: { page: { id: 'page', name: 'Page', width: 400, height: 600, layers: [], elements: [] } } } } };
+};
+const openLarge = (create: Promise<WorkspaceSnapshot>, ready?: Promise<void>, state: unknown = largeState()) => {
+  loadGalleryProject.mockResolvedValue({ name: 'Listed', state });
+  const store = fakeStore();
+  commitBy(store, { 'create-and-activate-project': () => create });
+  const openAts: unknown[] = [];
+  const view = render(<NormalizedWorkspaceBootstrapGate store={store} galleryOpen={request} renderEditor={mount => {
+    openAts.push(mount.openAt);
+    return <Editor onReady={mount.onReady} ready={ready} active={mount.initialWorkspace.activeProjectId} />;
+  }} />);
+  return { store, openAts, ...view };
+};
+
+it('shows a large project while it is stored, then hands its page to the editor', async () => {
+  window.localStorage.clear();
+  const create = deferred<WorkspaceSnapshot>(), ready = deferred<void>();
+  const { store, openAts } = openLarge(create.promise, ready.promise);
+  expect(await screen.findByRole('progressbar', { name: 'Saving the project' })).toBeVisible();
+  expect(store.commit).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  await act(async () => { create.resolve(opened()); });
+  // The same viewer stays, on the same page, over the inert editor, and still turns pages.
+  expect(await screen.findByTestId('editor')).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'Pages' })).toHaveTextContent('Page d0 (2 of 4001)');
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(openAts.at(-1)).toBeUndefined();
+  await act(async () => { ready.resolve(); });
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  expect(openAts.at(-1)).toEqual({ projectId: request.targetProjectId, nodeId: 'd1', variantId: 'v' });
+});
+
+it('leaves the editor where the project was saved when the viewer was not used', async () => {
+  const create = deferred<WorkspaceSnapshot>();
+  const { openAts } = openLarge(create.promise);
+  await screen.findByRole('progressbar');
+  await act(async () => { create.resolve(opened()); });
+  await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+  expect(openAts.at(-1)).toBeUndefined();
+});
+
+it.each([['a small project', { ...largeState(), nodes: { root: page('root', null) } }], ['a project it cannot read', { schemaVersion: CURRENT_SCHEMA_VERSION, nodes: null }]])(
+  'keeps the checklist for %s', async (_name, state) => {
+    openLarge(new Promise(() => {}), undefined, state);
+    await waitFor(() => expect(currentStep()).toBe('Preparing the project'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(currentStep()).toBe('Preparing the project');
+  });
+
+it('replaces the viewer with the error screen when storing fails, and starts clean on try again', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const create = deferred<WorkspaceSnapshot>();
+  const { store } = openLarge(create.promise);
+  fireEvent.click(await screen.findByRole('button', { name: 'Next page' }));
+  await act(async () => { create.reject(Error('Storage is full')); await create.promise.catch(() => {}); });
+  expect(await screen.findByRole('heading', { name: 'Couldn’t open “Listed”' })).toBeVisible();
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  commitBy(store, { 'create-and-activate-project': () => new Promise(() => {}) });
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByRole('progressbar');
+  expect(screen.getByRole('navigation', { name: 'Pages' })).toHaveTextContent('Page root (1 of 4001)');
+});
+
+it('gives way to a recovery screen', async () => {
+  const { store } = openLarge(new Promise(() => {}));
+  await screen.findByRole('progressbar');
+  await act(async () => { store.emitAuthorityLost(recoveryResult(workspaceRecovery({ message: 'Needs review.' }))); });
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  expect(screen.getByText('Technical details')).toBeInTheDocument();
 });

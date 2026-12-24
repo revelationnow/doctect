@@ -1,0 +1,139 @@
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { OpeningProjectViewer, OpeningViewerBoundary, type ViewableProject } from '../../components/workspace/OpeningProjectViewer';
+
+const element = (id: string, patch: Record<string, unknown> = {}) => ({ id, type: 'text', text: id, x: 10, y: 10, w: 80, h: 20, rotation: 0, fill: '', stroke: '',
+  strokeWidth: 0, opacity: 1, fontSize: 12, ...patch });
+const template = (id: string, elements: unknown[]) => ({ id, name: id, width: 400, height: 600, layers: [], elements });
+const node = (id: string, type: string, parentId: string | null, children: string[] = [], extra = {}) => ({ id, type, parentId, children, title: `Page ${id}`, data: {}, ...extra });
+
+const dayElements = [element('next', { linkTarget: 'sibling', linkValue: '1' }), element('up', { linkTarget: 'parent' }),
+  element('web', { linkTarget: 'url', linkValue: 'https://example.com/a' }), element('bad', { linkTarget: 'url', linkValue: 'javascript:alert(1)' })];
+const grid = element('grid', { type: 'grid', w: 50, h: 20, y: 100, gridConfig: { cols: 2, gapX: 0, gapY: 0, sourceType: 'current', displayField: '{{title}}', offsetStart: 1 } });
+const project = (patch: Partial<ViewableProject> = {}): ViewableProject => ({
+  rootId: 'root', selectedNodeId: 'root', activeVariantId: 'light',
+  nodes: { root: node('root', 'year', null, ['a', 'b', 'ref']), a: node('a', 'day', 'root'), b: node('b', 'day', 'root'), ref: node('ref', 'day', 'root', [], { referenceId: 'a' }) },
+  variants: { light: { id: 'light', name: 'Light', templates: { year: template('year', [grid]), day: template('day', dayElements) } },
+    dark: { id: 'dark', name: 'Dark', templates: { day: template('day', [element('dark-only')]) } } }, ...patch,
+} as unknown as ViewableProject);
+
+const show = (value = project(), props = {}) => {
+  const onViewChange = vi.fn();
+  return { onViewChange, ...render(<OpeningProjectViewer name="Planner" project={value} startedAt={performance.now()} estimateMs={17_000} onViewChange={onViewChange} {...props} />) };
+};
+const pageText = () => screen.getByRole('navigation', { name: 'Pages' }).textContent;
+
+beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ font: '', measureText: (value: string) => ({ width: value.length * 6 }) } as CanvasRenderingContext2D); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+it('shows the selected page with a saving message, a progress bar and rough time left', () => {
+  const { onViewChange } = show();
+  expect(screen.getByRole('heading', { name: 'Opening “Planner”' })).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('Saving to this browser. You can edit in a moment.');
+  expect(screen.getByRole('progressbar', { name: 'Saving the project' })).toHaveAttribute('aria-valuetext', 'About 15 seconds left');
+  expect(screen.getByText('About 15 seconds left')).toBeVisible();
+  expect(pageText()).toContain('Page root (1 of 3)');
+  expect(onViewChange).not.toHaveBeenCalled();
+});
+
+it('advances the bar and wording as time passes, and never completes', async () => {
+  vi.useFakeTimers();
+  show();
+  const bar = screen.getByRole('progressbar');
+  await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+  expect(screen.getByText('A few seconds left')).toBeVisible();
+  const partway = Number(bar.getAttribute('aria-valuenow'));
+  expect(partway).toBeGreaterThan(55);
+  await act(async () => { await vi.advanceTimersByTimeAsync(110_000); });
+  expect(screen.getByText('Taking a little longer than usual')).toBeVisible();
+  expect(Number(bar.getAttribute('aria-valuenow'))).toBeGreaterThan(partway);
+  expect(Number(bar.getAttribute('aria-valuenow'))).toBeLessThan(100);
+});
+
+it('turns pages with the buttons and the keyboard, skipping reference nodes, and stops at both ends', () => {
+  const { onViewChange } = show();
+  expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(pageText()).toContain('Page a (2 of 3)');
+  expect(onViewChange).toHaveBeenLastCalledWith({ nodeId: 'a', variantId: 'light' });
+  fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+  expect(pageText()).toContain('Page b (3 of 3)');
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+  fireEvent.keyDown(document.body, { key: 'Home' });
+  expect(pageText()).toContain('Page root');
+});
+
+it('follows page links and grid cells, resolving references, and hides a link that leads nowhere', () => {
+  show();
+  const cells = screen.getAllByRole('button', { name: /^Go to/ });
+  expect(cells.map(cell => cell.getAttribute('aria-label'))).toEqual(['Go to Page a', 'Go to Page b', 'Go to Page a']);
+  // One leading empty cell: the first item sits in the second column.
+  expect(cells[0]).toHaveStyle({ left: '60px', top: '100px' });
+  expect(cells[1]).toHaveStyle({ left: '10px', top: '120px' });
+  fireEvent.click(cells[1]);
+  expect(pageText()).toContain('Page b');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Go to Page root' })[0]);
+  expect(pageText()).toContain('Page root');
+});
+
+it('does not draw an internal link with no target, as the PDF does not', () => {
+  const value = project({ selectedNodeId: 'b' }); value.nodes.root.children = ['a', 'b'];
+  show(value);
+  expect(pageText()).toContain('Page b');
+  expect(screen.queryByText('next')).not.toBeInTheDocument();
+  expect(screen.getByText('up')).toBeInTheDocument();
+});
+
+it('leaves out a grid with no items instead of drawing the editor placeholder cells', () => {
+  const value = project(); value.nodes.root.children = [];
+  const { container } = show(value);
+  expect(container.querySelector('[data-element-id="grid"]')).toBeNull();
+});
+
+it('opens web links in a new tab and ignores unsafe ones', () => {
+  show(project({ selectedNodeId: 'a' }));
+  const links = screen.getAllByRole('link');
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveAttribute('href', 'https://example.com/a');
+  expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
+});
+
+it('switches variant in place, and explains a page the variant does not design', () => {
+  const { onViewChange } = show(project({ selectedNodeId: 'a' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Variant' }), { target: { value: 'dark' } });
+  expect(screen.getByText('dark-only')).toBeInTheDocument();
+  expect(onViewChange).toHaveBeenLastCalledWith({ nodeId: 'a', variantId: 'dark' });
+  fireEvent.keyDown(document.body, { key: 'Home' });
+  expect(screen.getByText('This variant has no design for this page.')).toBeVisible();
+});
+
+it('starts at the root when the saved selection is not a page', () => {
+  show(project({ selectedNodeId: 'missing' }));
+  expect(pageText()).toContain('Page root (1 of 3)');
+});
+
+it('keeps every key press away from the editor mounted underneath', () => {
+  const shortcut = vi.fn();
+  window.addEventListener('keydown', shortcut);
+  try {
+    const { unmount } = show();
+    for (const key of ['Delete', 'ArrowLeft', 'a']) fireEvent.keyDown(document.body, { key });
+    fireEvent.keyDown(document.body, { key: 'v', ctrlKey: true });
+    expect(shortcut).not.toHaveBeenCalled();
+    unmount();
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect(shortcut).toHaveBeenCalledTimes(1);
+  } finally { window.removeEventListener('keydown', shortcut); }
+});
+
+it('falls back when the project cannot be drawn', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  render(<OpeningViewerBoundary fallback={<p>Checklist</p>}>
+    <OpeningProjectViewer name="Broken" project={project({ nodes: {} })} startedAt={0} estimateMs={5000} onViewChange={() => {}} />
+  </OpeningViewerBoundary>);
+  expect(screen.getByText('Checklist')).toBeVisible();
+  expect(warn).toHaveBeenCalled();
+});

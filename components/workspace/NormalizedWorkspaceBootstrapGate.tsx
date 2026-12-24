@@ -5,11 +5,28 @@ import { markMigrationReceiptSeen, wasMigrationReceiptSeen } from '../../service
 import { MigrationReceipt as MigrationReceiptScreen } from './MigrationReceipt';
 import { getNormalizedWorkspaceSession } from '../../services/localWorkspace/NormalizedWorkspaceStore';
 import { downloadBlob, downloadJson } from '../../services/browserDownload';
-import { loadGalleryProject, openGalleryRequest, type GalleryOpenProgress } from '../../services/galleryOpen';
+import { loadGalleryProject, openGalleryRequest, type EditorOpenAt, type GalleryOpenProgress } from '../../services/galleryOpen';
+import { loadProjectState } from '../../services/loadProjectState';
+import { CURRENT_SCHEMA_VERSION } from '../../services/migration';
+import { countProjectRecords, estimateOpeningMs, recordOpeningTime, VIEWER_MIN_ESTIMATE_MS } from '../../services/openingEstimate';
 import { GalleryOpenErrorScreen } from './GalleryOpenErrorScreen';
 import { GALLERY_OPEN_STEPS, PENDING_OPEN_STEPS, WorkspaceBootstrapScreen, type OpeningProgress } from './WorkspaceBootstrapScreen';
+import { OpeningProjectViewer, OpeningViewerBoundary, type OpeningView, type ViewableProject } from './OpeningProjectViewer';
 import { WorkspaceRecoveryScreen, type WorkspaceBlockingResult } from './WorkspaceRecoveryScreen';
 import { OPEN_WORKSPACE_PRESENTATION, RECOVERY_SOURCE_PRESENTATION } from './recoverySourcePresentation';
+
+/** Gallery View First: a downloaded project being stored. `project` is absent when the wait is too short for a viewer. */
+interface Storing { project?: ViewableProject; records: number; startedAt: number; estimateMs: number }
+
+/** Undefined when the downloaded state is not something the viewer can count and draw. The save decides its validity. */
+const describeStoring = (state: unknown, startedAt: number): Storing | undefined => {
+  try {
+    const current = (state as { schemaVersion?: unknown } | null)?.schemaVersion === CURRENT_SCHEMA_VERSION;
+    const project = (current ? state : loadProjectState(state).state) as ViewableProject;
+    const records = countProjectRecords(project), estimateMs = estimateOpeningMs(records);
+    return { records, startedAt, estimateMs, ...(estimateMs >= VIEWER_MIN_ESTIMATE_MS ? { project } : {}) };
+  } catch { return undefined; }
+};
 
 /** Keep a verified live editor mounted underneath recovery. Its own source guards
  * block actions; exports and authentic retry still have the actual working owner. */
@@ -29,6 +46,9 @@ export function NormalizedWorkspaceBootstrapGate({ store, renderEditor, galleryO
   const [opening, setOpening] = useState<OpeningProgress | undefined>(() => request.current
     ? { name: request.current.name, steps: GALLERY_OPEN_STEPS, step: 'workspace' } : undefined);
   const [galleryFailure, setGalleryFailure] = useState(false), [editorReady, setEditorReady] = useState(false);
+  // Gallery View First: the project being stored, and where the user has gone in its viewer.
+  const [storing, setStoring] = useState<Storing>(), viewed = useRef<OpeningView | undefined>(undefined);
+  const [openAt, setOpenAt] = useState<EditorOpenAt>();
   const failure = (value: unknown): WorkspaceBlockingResult => ({ status: 'unavailable', message: value instanceof Error ? value.message : 'Local workspace is unavailable.', availableExports: ['legacy-current'] });
   /** `acknowledged` resumes a ready result held behind the migration receipt without bootstrapping again. */
   async function start(acknowledged?: WorkspaceBootstrapResult) {
@@ -36,7 +56,7 @@ export function NormalizedWorkspaceBootstrapGate({ store, renderEditor, galleryO
     const authority = authorityVersion.current, attempt = ++attemptVersion.current;
     const current = () => !controller.signal.aborted && authorityVersion.current === authority && attemptVersion.current === attempt;
     // Every attempt (a gallery retry, a recovery retry, a receipt resume) starts from a clean gallery state.
-    setBusy(true); setError(null); setGalleryFailure(false);
+    setBusy(true); setError(null); setGalleryFailure(false); setStoring(undefined); viewed.current = undefined;
     try {
       // The download starts now, overlapping the local bootstrap. `openGalleryRequest` ignores it when the target
       // already exists, and an attempt may be superseded, so its rejection is never left unhandled.
@@ -67,7 +87,14 @@ export function NormalizedWorkspaceBootstrapGate({ store, renderEditor, galleryO
         if (result.status !== 'ready') throw Error('Workspace readiness changed');
         readyFor.current = { snapshot: result.snapshot, warnings: [...warnings] };
         if (requested && download) {
-          const progress = (step: GalleryOpenProgress) => { if (current()) setOpening(previous => previous && { ...previous, step }); };
+          const progress = (step: GalleryOpenProgress) => {
+            if (!current()) return;
+            setOpening(previous => previous && { ...previous, step });
+            if (step !== 'prepare') return;
+            // Off this turn, so the save starts first and the viewer never delays it.
+            const startedAt = performance.now();
+            void download.then(source => setTimeout(() => { if (current()) setStoring(describeStoring(source.state, startedAt)); }));
+          };
           let opened: Awaited<ReturnType<typeof openGalleryRequest>>;
           try { opened = await openGalleryRequest(store, result.snapshot, requested, download, progress); }
           // The bootstrap is verified here, so a recovery screen left by an earlier attempt must not mask the failure.
@@ -106,12 +133,25 @@ export function NormalizedWorkspaceBootstrapGate({ store, renderEditor, galleryO
     setGalleryFailure(false); setOpening(undefined);
     setInitial(previous => previous?.store === store ? previous : { store, snapshot: ready.snapshot, warnings: ready.warnings });
   };
+  const editorIsReady = () => {
+    if (editorReady) return;
+    if (storing) recordOpeningTime(storing.records, performance.now() - storing.startedAt);
+    if (viewed.current && request.current) setOpenAt({ projectId: request.current.targetProjectId, ...viewed.current });
+    setEditorReady(true);
+  };
+  const openingScreen = (overlay: boolean) => {
+    const checklist = <WorkspaceBootstrapScreen phase={phase} opening={opening} overlay={overlay} />;
+    return !storing?.project ? checklist : <OpeningViewerBoundary key={storing.startedAt} fallback={checklist}>
+      <OpeningProjectViewer name={opening?.name ?? ''} project={storing.project} startedAt={storing.startedAt} estimateMs={storing.estimateMs}
+        onViewChange={view => { viewed.current = view; }} />
+    </OpeningViewerBoundary>;
+  };
   // Under recovery the editor is hidden outright; under the opening screen (spec section 3) it stays painted, so its
   // first frame means "drawn", but takes no input and is out of the accessibility tree until the screen lifts.
   const covered = Boolean(blocking || (opening && !editorReady));
   return <>
     {mounted && <div inert={covered || undefined} aria-hidden={covered ? true : undefined} style={blocking ? { display: 'none' } : undefined}>
-      {renderEditor({ store, initialWorkspace: mounted.snapshot, initialWarnings: mounted.warnings, onWorkspaceChange() {}, onReady: () => setEditorReady(true) })}
+      {renderEditor({ store, initialWorkspace: mounted.snapshot, initialWarnings: mounted.warnings, onWorkspaceChange() {}, onReady: editorIsReady, openAt })}
     </div>}
     {blocking ? <WorkspaceRecoveryScreen result={blocking} onRetry={busy ? undefined : () => { void start(); }}
       onExport={source => { void exportSource(source); }} activeExport={activeExport} isRecovering={busy} actionError={error}
@@ -122,7 +162,7 @@ export function NormalizedWorkspaceBootstrapGate({ store, renderEditor, galleryO
         onBack={() => { if (request.current) onBackToGallery?.(request.current.galleryId); }} />
       : !mounted ? (receipt ? <MigrationReceiptScreen receipt={receipt.receipt} onContinue={receipt.resume}
         onDownloadOriginal={() => { void exportSource('legacy-original'); }} isDownloading={activeExport === 'legacy-original'} downloadError={error} />
-        : <WorkspaceBootstrapScreen phase={phase} opening={opening} />)
-      : opening && !editorReady && <WorkspaceBootstrapScreen phase={phase} opening={opening} overlay />}
+        : openingScreen(false))
+      : opening && !editorReady && openingScreen(true)}
   </>;
 }

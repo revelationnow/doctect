@@ -53,8 +53,8 @@ const nextSecond = () => new Promise(resolve => { setTimeout(resolve, 1200); });
 
 // Creates and publishes a one-page project as the signed-in `page`, the way the pre-layer
 // test seeds its listing. Returns the project so a visitor can open `/gallery/<id>`.
-const seedPublishedProject = async (page, name, description) => {
-    const created = await page.request.post(`${API_BASE}/api/projects`, { data: { name, state: listingState('Root') } });
+const seedPublishedProject = async (page, name, description, state = listingState('Root')) => {
+    const created = await page.request.post(`${API_BASE}/api/projects`, { data: { name, state } });
     expect(created.ok()).toBeTruthy();
     const project = (await created.json()).project;
     const published = await page.request.post(`${API_BASE}/api/projects/${project.id}/publish`, {
@@ -603,6 +603,43 @@ test.describe('Gallery', () => {
             await expect(anonymous.getByRole('heading', { name: `Opening “${name}”` })).toBeHidden({ timeout: 20000 });
             await expect(tabs).toHaveCount(1);
             await expect(anonymous.getByRole('heading', { name: /Couldn’t open/ })).toHaveCount(0);
+        } finally {
+            await visitor.close();
+        }
+    });
+
+    test('a large gallery project is shown while it is stored, and the editor opens on the page last viewed', async ({ page, browser }) => {
+        test.setTimeout(90000);
+        // Gallery View First. The visitor's browser is told it is slow (30 ms a record), so a project
+        // of a few hundred pages counts as large enough for the viewer.
+        await signUpAndVerify(page, { name: 'Viewer Owner', username: `viewer${listingRun}`.slice(0, 30),
+            email: `viewer-${listingRun}@test.dev` });
+        const name = `View First ${listingRun}`;
+        const state = listingState('Root');
+        const template = state.nodes.root.type;
+        const ids = Array.from({ length: 1500 }, (_, index) => `page_${index}`);
+        state.nodes.root.children = ids;
+        for (const [index, id] of ids.entries()) {
+            state.nodes[id] = { id, parentId: 'root', type: template, title: `Sheet ${index + 1}`, data: {}, children: [] };
+        }
+        const project = await seedPublishedProject(page, name, 'large project', state);
+
+        const visitor = await browser.newContext();
+        try {
+            const anonymous = await visitor.newPage();
+            await anonymous.addInitScript(() => localStorage.setItem('doctect-opening-rate', '30'));
+            await anonymous.goto(`/gallery/${project.id}`);
+            await anonymous.getByRole('button', { name: /open in editor/i }).click();
+            const progress = anonymous.getByRole('progressbar', { name: 'Saving the project' });
+            await expect(progress).toBeVisible({ timeout: 20000 });
+            await anonymous.keyboard.press('ArrowRight');
+            await expect(anonymous.getByRole('navigation', { name: 'Pages' })).toContainText('Sheet 1 (2 of 1501)');
+
+            await expect(progress).toBeHidden({ timeout: 40000 });
+            await expect(anonymous.getByTestId('project-tab').filter({ hasText: name })).toHaveCount(1);
+            await expect(anonymous.getByRole('heading', { name: /Couldn’t open/ })).toHaveCount(0);
+            const selected = () => anonymous.locator('[data-active="true"] input[value="Sheet 1"]').first();
+            await expect(selected()).toBeVisible({ timeout: 10000 });
         } finally {
             await visitor.close();
         }

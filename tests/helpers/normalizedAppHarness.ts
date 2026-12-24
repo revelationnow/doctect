@@ -6,8 +6,7 @@ import { createWorkspaceWorkerHandler } from '../../services/localWorkspace/norm
 import type { WorkspaceWorkerPort } from '../../services/localWorkspace/workspaceWorkerClient';
 import type { WorkspaceWorkerRequestEnvelope } from '../../services/localWorkspace/workspaceWorkerProtocol';
 
-export async function createNormalizedAppHarness() {
-  const project = makeIncrementalProject(2);
+export async function createNormalizedAppHarness(project = makeIncrementalProject(2)) {
   const h = await createNormalizationHarness({ legacyValues: { [LEGACY_KEYS.projects]: JSON.stringify([project]), [LEGACY_KEYS.activeProject]: project.id } });
   let uuid = 0, holdDocuments = false;
   let transform = (value: any) => value;
