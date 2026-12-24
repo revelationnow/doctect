@@ -1620,7 +1620,7 @@ const lineSensitiveSyntaxFingerprint = (source: string): string =>
   createHash('sha256').update(source.replace(/\r\n?/g, '\n')).digest('hex');
 
 // Any syntax change at a privileged seam requires an explicit policy update.
-const approvedBrowserPreferenceSyntax = 'eaefeabaaa5998075e97ac885bccabe76cd25ce169e37009b713131ca2749ba9';
+const approvedBrowserPreferenceSyntax = 'deb35077e2de6c2de9795dcdcec86fc4b12e102d623d9af69d1fda3f3df41fb9';
 const approvedGeneratorEvaluatorSyntax = 'ab19ef2e35c7a085d6e326d5cf7263cf1669dfe06150291dd7e7fce2d51f1971';
 const approvedRestoreIndexedDbSyntax = 'b374e90adbabba0e5f5feb7792d155a60ff238d93a68754b611aacbc245ac0ca';
 const approvedOpenWithFactorySyntax = 'caf87c7f6d3ff1817db584990469483e9ec871a6788fd3cfcce59d96880f6bad';
@@ -1631,8 +1631,8 @@ const approvedGeneratorCapabilitySyntax = new Map([
 ]);
 const browserPreferencesBundleStart = '/* doctect-browser-preferences:start */';
 const browserPreferencesBundleEnd = '/* doctect-browser-preferences:end */';
-const approvedBrowserPreferencesBundleBytes = 2383;
-const approvedBrowserPreferencesBundleHash = '250e3ee7e68e86779d851330080d1fc9dfdd6b07a03258c420a575ae95d76e0f';
+const approvedBrowserPreferencesBundleBytes = 2411;
+const approvedBrowserPreferencesBundleHash = '1ffbcdd263e17fccd6271ad6eaa43869cfdc67894b2deb5d046f40f7c7f1da32';
 const approvedBrowserPreferencesBuilderSyntax = '76ab1bab13d122e17ec40ea821f77ff23f9349ceb19fefe6e68ee07c57b6734d';
 
 const exactOccurrenceCount = (source: string, value: string): number =>

@@ -3,6 +3,7 @@ import { expect } from '@playwright/test';
 const WORKSPACE_DB_NAME = 'doctect-local-workspace';
 const NON_DOCUMENT_PREFERENCES = [
     'doctect-device-export',
+    'doctect-opening-rate',
     'doctect-properties-panel-collapsed',
     'doctect-sidebar-collapsed',
     'doctect_last_align',
