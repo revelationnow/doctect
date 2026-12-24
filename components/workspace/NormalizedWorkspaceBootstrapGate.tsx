@@ -142,15 +142,16 @@ export function NormalizedWorkspaceBootstrapGate({ store, renderEditor, galleryO
   const openingScreen = (overlay: boolean) => {
     const checklist = <WorkspaceBootstrapScreen phase={phase} opening={opening} overlay={overlay} />;
     return !storing?.project ? checklist : <OpeningViewerBoundary key={storing.startedAt} fallback={checklist}>
-      <OpeningProjectViewer name={opening?.name ?? ''} project={storing.project} startedAt={storing.startedAt} estimateMs={storing.estimateMs}
+      <OpeningProjectViewer projectId={request.current?.targetProjectId ?? ''} name={opening?.name ?? ''} project={storing.project} startedAt={storing.startedAt} estimateMs={storing.estimateMs}
         onViewChange={view => { viewed.current = view; }} />
     </OpeningViewerBoundary>;
   };
   // Under recovery the editor is hidden outright; under the opening screen (spec section 3) it stays painted, so its
-  // first frame means "drawn", but takes no input and is out of the accessibility tree until the screen lifts.
+  // first frame means "drawn", but takes no input and is out of the accessibility tree until the screen lifts. Isolated,
+  // so nothing inside it can stack above the view-only editor.
   const covered = Boolean(blocking || (opening && !editorReady));
   return <>
-    {mounted && <div inert={covered || undefined} aria-hidden={covered ? true : undefined} style={blocking ? { display: 'none' } : undefined}>
+    {mounted && <div inert={covered || undefined} aria-hidden={covered ? true : undefined} style={blocking ? { display: 'none' } : covered ? { isolation: 'isolate' } : undefined}>
       {renderEditor({ store, initialWorkspace: mounted.snapshot, initialWarnings: mounted.warnings, onWorkspaceChange() {}, onReady: editorIsReady, openAt })}
     </div>}
     {blocking ? <WorkspaceRecoveryScreen result={blocking} onRetry={busy ? undefined : () => { void start(); }}

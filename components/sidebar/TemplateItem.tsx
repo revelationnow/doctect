@@ -4,6 +4,7 @@ import { PageTemplate } from '../../types';
 import { LayoutTemplate, Edit2, Trash2, Copy, MoreHorizontal } from 'lucide-react';
 import clsx from 'clsx';
 import { useInputMode } from '../editor-layout/FormFactorContext';
+import { useViewOnly } from '../editor-layout/ViewOnlyContext';
 import { RowActionSheet, type RowAction } from './RowActionSheet';
 
 interface TemplateItemProps {
@@ -21,6 +22,7 @@ export const TemplateItem: React.FC<TemplateItemProps> = ({ template, isSelected
     // Touch: the row's actions sit behind one ⋯ button, so the template name keeps the row's width.
     const touch = useInputMode() === 'touch';
     const [actionsOpen, setActionsOpen] = useState(false);
+    const viewOnly = useViewOnly();
     const touchActions: RowAction[] = [
         { label: 'Rename', onSelect: () => { setEditName(template.name); setIsEditing(true); } },
         { label: 'Duplicate', onSelect: onDuplicate },
@@ -62,7 +64,7 @@ export const TemplateItem: React.FC<TemplateItemProps> = ({ template, isSelected
                 )}
              </div>
 
-             {touch ? (
+             {viewOnly ? null : touch ? (
                 !isEditing && (
                     <button type="button" aria-haspopup="dialog" aria-label={`Actions for ${template.name}`}
                         className="flex flex-none items-center justify-center rounded text-slate-500"

@@ -4,6 +4,7 @@ import { AppState, AppNode } from '../../types';
 import { ChevronRight, ChevronDown, Plus, Trash2, Edit2, Link, Copy, MoreHorizontal } from 'lucide-react';
 import clsx from 'clsx';
 import { useInputMode } from '../editor-layout/FormFactorContext';
+import { useViewOnly } from '../editor-layout/ViewOnlyContext';
 import { RowActionSheet, type RowAction } from './RowActionSheet';
 
 interface NodeItemProps {
@@ -26,6 +27,7 @@ export const NodeItem: React.FC<NodeItemProps> = ({ nodeId, state, depth, onSele
   // Touch: the row's actions sit behind one ⋯ button, so the page name keeps the row's width.
   const touch = useInputMode() === 'touch';
   const [actionsOpen, setActionsOpen] = useState(false);
+  const viewOnly = useViewOnly();
 
   if (!node) return null;
 
@@ -39,7 +41,7 @@ export const NodeItem: React.FC<NodeItemProps> = ({ nodeId, state, depth, onSele
     setIsEditing(false);
   };
 
-  const touchActions: RowAction[] = [
+  const touchActions: RowAction[] = viewOnly ? [] : [
     ...(!isReference ? [
       { label: 'Rename', onSelect: () => { setEditTitle(node.title); setIsEditing(true); } },
       { label: 'Add child page', onSelect: () => { onAdd(nodeId); setExpanded(true); } },
@@ -107,7 +109,7 @@ export const NodeItem: React.FC<NodeItemProps> = ({ nodeId, state, depth, onSele
               <MoreHorizontal size={18} className="pointer-events-none" />
             </button>
           )
-        ) : (
+        ) : !viewOnly && (
         <div className="hidden group-hover:flex items-center gap-1 ml-2">
             {!isReference && (
               <>

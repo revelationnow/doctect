@@ -1,6 +1,7 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { CURRENT_SCHEMA_VERSION } from '../../services/migration';
 import { OpeningProjectViewer, OpeningViewerBoundary, type ViewableProject } from '../../components/workspace/OpeningProjectViewer';
 
 const generatePDF = vi.hoisted(() => vi.fn());
@@ -16,7 +17,7 @@ const dayElements = [element('next', { linkTarget: 'sibling', linkValue: '1' }),
   element('web', { linkTarget: 'url', linkValue: 'https://example.com/a' }), element('bad', { linkTarget: 'url', linkValue: 'javascript:alert(1)' })];
 const grid = element('grid', { type: 'grid', w: 50, h: 20, y: 100, gridConfig: { cols: 2, gapX: 0, gapY: 0, sourceType: 'current', displayField: '{{title}}', offsetStart: 1 } });
 const project = (patch: Partial<ViewableProject> = {}): ViewableProject => ({
-  rootId: 'root', selectedNodeId: 'root', activeVariantId: 'light',
+  schemaVersion: CURRENT_SCHEMA_VERSION, rootId: 'root', selectedNodeId: 'root', selectedTemplateId: 'day', activeVariantId: 'light',
   nodes: { root: node('root', 'year', null, ['a', 'b', 'ref']), a: node('a', 'day', 'root'), b: node('b', 'day', 'root'), ref: node('ref', 'day', 'root', [], { referenceId: 'a' }) },
   variants: { light: { id: 'light', name: 'Light', templates: { year: template('year', [grid]), day: template('day', dayElements) } },
     dark: { id: 'dark', name: 'Dark', templates: { day: template('day', [element('dark-only')]) } } }, ...patch,
@@ -24,7 +25,7 @@ const project = (patch: Partial<ViewableProject> = {}): ViewableProject => ({
 
 const show = (value = project(), props = {}) => {
   const onViewChange = vi.fn();
-  return { onViewChange, ...render(<OpeningProjectViewer name="Planner" project={value} startedAt={performance.now()} estimateMs={17_000} onViewChange={onViewChange} {...props} />) };
+  return { onViewChange, ...render(<OpeningProjectViewer projectId="proj_1" name="Planner" project={value} startedAt={performance.now()} estimateMs={17_000} onViewChange={onViewChange} {...props} />) };
 };
 const pageText = () => screen.getByRole('navigation', { name: 'Pages' }).textContent;
 
@@ -71,7 +72,7 @@ it('turns pages with the buttons and the keyboard, skipping reference nodes, and
 
 it('follows page links and grid cells, resolving references, and hides a link that leads nowhere', () => {
   show();
-  const cells = screen.getAllByRole('button', { name: /^Go to/ });
+  const cells = screen.getAllByRole('button', { name: /^Go to Page/ });
   expect(cells.map(cell => cell.getAttribute('aria-label'))).toEqual(['Go to Page a', 'Go to Page b', 'Go to Page a']);
   // One leading empty cell: the first item sits in the second column.
   expect(cells[0]).toHaveStyle({ left: '60px', top: '100px' });
@@ -158,8 +159,84 @@ it('falls back when the project cannot be drawn', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   render(<OpeningViewerBoundary fallback={<p>Checklist</p>}>
-    <OpeningProjectViewer name="Broken" project={project({ nodes: {} })} startedAt={0} estimateMs={5000} onViewChange={() => {}} />
+    <OpeningProjectViewer projectId="proj_1" name="Broken" project={project({ nodes: {} })} startedAt={0} estimateMs={5000} onViewChange={() => {}} />
   </OpeningViewerBoundary>);
   expect(screen.getByText('Checklist')).toBeVisible();
   expect(warn).toHaveBeenCalled();
+});
+
+const toEditor = () => fireEvent.click(screen.getByRole('button', { name: 'Go to the editor' }));
+const area = () => within(screen.getByRole('region', { name: 'Editor, view only' }));
+
+it('offers the editor when the wait is expected to pass five seconds, or does', async () => {
+  show().unmount();
+  vi.useFakeTimers();
+  show(project(), { estimateMs: 4000 });
+  expect(screen.queryByRole('button', { name: 'Go to the editor' })).not.toBeInTheDocument();
+  await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+  expect(screen.getByRole('button', { name: 'Go to the editor' })).toBeVisible();
+});
+
+it('opens the editor view only on the page and variant being read, with the save progress kept, and follows picks', () => {
+  const { onViewChange } = show(project({ selectedNodeId: 'a' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Variant' }), { target: { value: 'dark' } });
+  toEditor();
+  expect(screen.getByRole('progressbar', { name: 'Saving the project' })).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('View only until this is saved. Then you can edit.');
+  expect(area().getByTestId('editor-canvas')).toHaveTextContent('dark-only');
+  expect(area().getByRole('button', { name: 'Export PDF' })).toBeEnabled();
+  onViewChange.mockClear();
+  fireEvent.click(area().getByText('Page b'));
+  expect(onViewChange).toHaveBeenLastCalledWith({ nodeId: 'b', variantId: 'dark' });
+  fireEvent.click(area().getByRole('button', { name: 'Templates' }));
+  expect(onViewChange).toHaveBeenLastCalledWith(expect.objectContaining({ variantId: 'dark', templateId: 'day' }));
+});
+
+it('exports the PDF of the variant shown from the view-only editor', async () => {
+  generatePDF.mockReset().mockResolvedValue(undefined);
+  show(); toEditor();
+  fireEvent.click(area().getByRole('button', { name: 'Export PDF' }));
+  await waitFor(() => expect(generatePDF).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ variantId: 'light', projectName: 'Planner', onPage: expect.any(Function) })));
+});
+
+it('changes nothing in the project, whatever is pressed in the view-only editor', async () => {
+  generatePDF.mockReset().mockResolvedValue(undefined);
+  vi.spyOn(window, 'confirm').mockReturnValue(true); vi.spyOn(window, 'alert').mockImplementation(() => {});
+  const value = project({ selectedNodeId: 'a' }), before = structuredClone(value);
+  show(value); toEditor();
+  const shown = () => [...document.querySelectorAll('[data-node-id], [data-template-id]')].map(row => row.textContent);
+  const sweep = () => {
+    // Every control, including the ones shown switched off: `inert` only stops real input, not these events.
+    for (let index = 0; index < area().queryAllByRole('button', { hidden: true }).length; index++) {
+      const button = area().queryAllByRole('button', { hidden: true })[index];
+      if (!/^(Hierarchy|Templates)$/.test(button.textContent!.trim()) && !/^Hide /.test(button.title)) fireEvent.click(button);
+    }
+    for (const input of screen.getByRole('region').querySelectorAll('input:not([type=file])')) { fireEvent.change(input, { target: { value: '7' } }); fireEvent.blur(input); }
+    for (const drawn of document.querySelectorAll('[data-element-id]')) {
+      fireEvent.doubleClick(drawn); fireEvent.contextMenu(drawn);
+      fireEvent.mouseDown(drawn, { clientX: 20, clientY: 20 }); fireEvent.mouseMove(document, { clientX: 90, clientY: 90 }); fireEvent.mouseUp(document);
+    }
+    for (const key of ['Delete', 'Backspace', 'ArrowLeft']) fireEvent.keyDown(document.body, { key });
+    for (const key of ['z', 'y', 'x', 'v', 'd']) fireEvent.keyDown(document.body, { key, ctrlKey: true });
+  };
+  const pages = shown(); expect(pages).toHaveLength(4);
+  sweep(); expect(shown()).toEqual(pages);
+  fireEvent.click(area().getByRole('button', { name: 'Templates' }));
+  const templates = shown(); expect(templates).toEqual(['year', 'day']);
+  sweep(); expect(shown()).toEqual(templates);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(document.querySelector('[contenteditable=true]')).toBeNull();
+  expect(value).toEqual(before);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
+  for (const [exported] of generatePDF.mock.calls) expect(exported).toMatchObject({ nodes: before.nodes });
+});
+
+it('keeps editing keys from the editor underneath, and lets the view-only one have its own', () => {
+  show(); toEditor();
+  const reached: string[] = [], listener = (event: KeyboardEvent) => reached.push(event.key);
+  window.addEventListener('keydown', listener);
+  for (const key of ['Delete', 'a', 'ArrowRight', 'Tab', 'Escape']) fireEvent.keyDown(document.body, { key });
+  fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+  window.removeEventListener('keydown', listener);
+  expect(reached).toEqual(['Tab', 'Escape']);
 });

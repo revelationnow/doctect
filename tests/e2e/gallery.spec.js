@@ -638,6 +638,12 @@ test.describe('Gallery', () => {
             await anonymous.getByRole('button', { name: 'Download PDF' }).click();
             expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
 
+            // The editor itself, view only until the save is done.
+            await anonymous.getByRole('button', { name: 'Go to the editor' }).click();
+            const early = anonymous.getByRole('region', { name: 'Editor, view only' });
+            await expect(early.getByRole('button', { name: 'Export PDF' })).toBeVisible();
+            await expect(early.locator('[data-node-id="page_0"]')).toBeVisible();
+
             await expect(progress).toBeHidden({ timeout: 40000 });
             await expect(anonymous.getByTestId('project-tab').filter({ hasText: name })).toHaveCount(1);
             await expect(anonymous.getByRole('heading', { name: /Couldn’t open/ })).toHaveCount(0);

@@ -2,6 +2,7 @@ import React from 'react';
 import clsx from 'clsx';
 import { Circle, CopyCheck, Grid3X3, Hand, Maximize2, Minus, MousePointer2, Square, Triangle, Type } from 'lucide-react';
 import type { TouchEditorActions } from './touchActions';
+import { switchedOff, useViewOnly } from './ViewOnlyContext';
 
 const TOOLS = [
     { tool: 'select', label: 'Select', shortcut: 'V', icon: MousePointer2 },
@@ -26,8 +27,9 @@ const buttonClass = (pressed: boolean) => clsx('flex h-11 w-11 shrink-0 items-ce
  * Every button carries a tooltip for narrow mouse windows, with the shortcut the desktop toolbar shows.
  */
 export function TouchToolButtons({ actions }: { actions: TouchEditorActions }) {
+    const viewOnly = useViewOnly();
     return (
-        <div className="flex items-center gap-0.5">
+        <div {...switchedOff(viewOnly)} className="flex items-center gap-0.5">
             {TOOLS.map(({ tool, label, shortcut, icon: Icon }) => (
                 <React.Fragment key={tool}>
                     <button type="button" aria-label={label} title={`${label} (${shortcut})`} aria-pressed={actions.tool === tool}
