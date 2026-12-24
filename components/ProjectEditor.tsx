@@ -1716,7 +1716,7 @@ function ProjectEditorView({
                         <Redo2 size={14} />
                     </button>
                 </div>
-                <button onClick={() => setSession({ showJsonModal: true })} disabled={viewOnly} className="p-1 px-2 text-slate-600 hover:bg-slate-100 disabled:opacity-40 rounded flex items-center gap-2 text-xs font-medium"><Code size={14} /> JSON</button>
+                <button onClick={() => setSession({ showJsonModal: true })} disabled={viewOnly} className={clsx("p-1 px-2 text-slate-600 hover:bg-slate-100 rounded flex items-center gap-2 text-xs font-medium", viewOnly && "opacity-40")}><Code size={14} /> JSON</button>
                 <div className="h-4 w-px bg-slate-300 mx-1 self-center"></div>
 
                 <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md p-1 pl-1">
