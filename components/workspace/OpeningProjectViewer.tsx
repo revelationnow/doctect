@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, LoaderCircle } from 'lucide-react';
 import type { AppNode, AppState, TemplateElement } from '../../types';
+import { trackEvent } from '../../services/analytics';
 import { fitTemplateScale } from '../../services/generatorVisualPreview';
 import { computePageOrder, resolveLinkTargetId, resolveReferenceNode } from '../../services/pageLinks';
 import { describeTimeLeft, openingProgress } from '../../services/openingEstimate';
@@ -91,6 +92,7 @@ export function OpeningProjectViewer({ name, project, startedAt, estimateMs, onV
             </select>
           </label>
         )}
+        <DownloadPdf name={name} project={project} variantId={view.variantId} />
       </nav>
       <div ref={area} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
         {template ? (
@@ -111,6 +113,40 @@ function PageButton({ label, target, onShow, children }: { label: string; target
       {children}
     </button>
   );
+}
+
+/** Exports the shown variant while the save goes on. It yields between pages so the viewer stays usable, and carries on
+ * to the download if the editor takes over first. */
+function DownloadPdf({ name, project, variantId }: { name: string; project: ViewableProject; variantId: string }) {
+  const [percent, setPercent] = useState<number>(), [failed, setFailed] = useState(false);
+  const busy = percent !== undefined;
+  const download = async () => {
+    setPercent(0); setFailed(false);
+    let yieldedAt = performance.now();
+    try {
+      // Loaded on demand: most people only look.
+      const { generatePDF } = await import('../../services/pdfService');
+      await generatePDF(project as AppState, { variantId, projectName: name,
+        async onPage(done, total) {
+          if (performance.now() - yieldedAt < 40) return;
+          setPercent(Math.floor((done / total) * 100));
+          await new Promise(resolve => setTimeout(resolve));
+          yieldedAt = performance.now();
+        } });
+      trackEvent('pdf_exported', { source: 'opening-viewer' });
+    } catch (error) {
+      console.error('Could not export the PDF while the project is being saved:', error);
+      setFailed(true);
+    } finally { setPercent(undefined); }
+  };
+  return <>
+    <button type="button" onClick={() => { void download(); }} disabled={busy}
+      className="inline-flex min-h-9 items-center gap-2 rounded-md bg-blue-600 px-3 font-medium tabular-nums text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-wait disabled:bg-blue-800">
+      {busy ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
+      {busy ? `Making PDF, ${percent}%` : 'Download PDF'}
+    </button>
+    {failed && <p role="alert" className="text-red-700">The PDF could not be made. Try again.</p>}
+  </>;
 }
 
 function SavingProgress({ startedAt, estimateMs }: { startedAt: number; estimateMs: number }) {

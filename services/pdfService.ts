@@ -269,8 +269,22 @@ const FONT_URLS: Record<string, Record<string, string>> = {
     }
 };
 
+type ReferrerIndex = ReadonlyMap<string, readonly { node: AppNode; position: number }[]>;
+
+// Which nodes refer to each node, in project order.
+const indexReferrers = (nodes: Record<string, AppNode>): ReferrerIndex => {
+    const index = new Map<string, { node: AppNode; position: number }[]>();
+    Object.values(nodes).forEach((node, position) => {
+        if (!node.referenceId) return;
+        const referrers = index.get(node.referenceId);
+        if (referrers) referrers.push({ node, position });
+        else index.set(node.referenceId, [{ node, position }]);
+    });
+    return index;
+};
+
 // Helper: Get all nodes that provide context to the current node (Ancestors, Referrers, Children)
-const getContextNodes = (startNode: AppNode, state: AppState): AppNode[] => {
+const getContextNodes = (startNode: AppNode, state: AppState, referrersOf: ReferrerIndex): AppNode[] => {
     const nodes: AppNode[] = [];
     const seen = new Set<string>();
 
@@ -302,12 +316,10 @@ const getContextNodes = (startNode: AppNode, state: AppState): AppNode[] => {
     const potentialTargets = [startNode.id];
     if (startNode.referenceId) potentialTargets.push(startNode.referenceId);
 
-    const referrers = Object.values(state.nodes).filter(n =>
-        n.referenceId && potentialTargets.includes(n.referenceId)
-    );
+    const referrers = [...new Set(potentialTargets)].flatMap(id => referrersOf.get(id) ?? []).sort((a, b) => a.position - b.position);
 
-    referrers.forEach(ref => {
-        let r: AppNode | undefined = ref;
+    referrers.forEach(({ node }) => {
+        let r: AppNode | undefined = node;
         while (r) {
             add(r);
             r = r.parentId ? state.nodes[r.parentId] : undefined;
@@ -328,8 +340,19 @@ const getContextNodes = (startNode: AppNode, state: AppState): AppNode[] => {
     return nodes;
 };
 
-// Helper to resolve text content with data binding
-const resolveText = (text: string | undefined, node: AppNode, state: AppState): string => {
+// Resolves text content with data binding, for one export of an unchanging state. The referrers are indexed once and each
+// node's context is kept: finding them again for every text element took most of a large planner's export.
+export const createTextResolver = (state: AppState) => {
+    const referrersOf = indexReferrers(state.nodes), contexts = new Map<AppNode, AppNode[]>();
+    const contextOf = (node: AppNode): AppNode[] => {
+        let context = contexts.get(node);
+        if (!context) { context = getContextNodes(node, state, referrersOf); contexts.set(node, context); }
+        return context;
+    };
+    return (text: string | undefined, node: AppNode): string => resolveText(text, node, state, contextOf);
+};
+
+const resolveText = (text: string | undefined, node: AppNode, state: AppState, contextOf: (node: AppNode) => AppNode[]): string => {
     let content = text || "";
     if (!content.includes('{{')) return content;
 
@@ -347,7 +370,7 @@ const resolveText = (text: string | undefined, node: AppNode, state: AppState): 
     });
 
     // 2. Standard Context Resolution
-    const contextNodes = getContextNodes(node, state);
+    const contextNodes = contextOf(node);
 
     return content.replace(/\{\{([^}]+)\}\}/g, (_, key) => {
         const trimmedKey = key.trim();
@@ -708,6 +731,8 @@ interface GeneratePDFOptions {
     output?: 'save' | 'arraybuffer';
     /** Draw only these pages, in this order (device export). Links resolve within the subset. */
     pageNodeIds?: string[];
+    /** Called, and awaited, before each page. A caller that returns to the event loop here keeps the page responsive. */
+    onPage?: (done: number, total: number) => void | Promise<void>;
 }
 
 export const generatePDF = async (state: AppState, options: GeneratePDFOptions = {}) => {
@@ -829,9 +854,11 @@ export const generatePDF = async (state: AppState, options: GeneratePDFOptions =
     }
     // --- FONT LOADING END ---
 
+    const textOf = createTextResolver(state);
     let pageIndex = 0;
     for (const nodeId of pageNodes) {
         const index = pageIndex++;
+        if (options.onPage) await options.onPage(index, pageNodes.length);
         const node = state.nodes[nodeId];
         const template = state.variants[targetVariantId]?.templates[node.type];
 
@@ -1308,7 +1335,7 @@ export const generatePDF = async (state: AppState, options: GeneratePDFOptions =
                     // Text
                     let txt = "";
                     if (childNode) {
-                        txt = resolveText(templatePattern, childNode, state);
+                        txt = textOf(templatePattern, childNode);
                     }
 
                     if (isVisibleText(txt, el.fontSize)) {
@@ -1622,7 +1649,7 @@ export const generatePDF = async (state: AppState, options: GeneratePDFOptions =
             }
 
             // Resolve variables using the node and global state (to find ancestors/referrers)
-            textContent = resolveText(textContent, node, state);
+            textContent = textOf(textContent, node);
             const fontSize = resolveTextFontSize(el.fontSize);
             const renderText = isVisibleText(textContent, el.fontSize);
 

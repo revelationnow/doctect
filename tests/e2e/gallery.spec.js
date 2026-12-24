@@ -634,6 +634,9 @@ test.describe('Gallery', () => {
             await expect(progress).toBeVisible({ timeout: 20000 });
             await anonymous.keyboard.press('ArrowRight');
             await expect(anonymous.getByRole('navigation', { name: 'Pages' })).toContainText('Sheet 1 (2 of 1501)');
+            const download = anonymous.waitForEvent('download', { timeout: 60000 });
+            await anonymous.getByRole('button', { name: 'Download PDF' }).click();
+            expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
 
             await expect(progress).toBeHidden({ timeout: 40000 });
             await expect(anonymous.getByTestId('project-tab').filter({ hasText: name })).toHaveCount(1);

@@ -1,7 +1,11 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OpeningProjectViewer, OpeningViewerBoundary, type ViewableProject } from '../../components/workspace/OpeningProjectViewer';
+
+const generatePDF = vi.hoisted(() => vi.fn());
+vi.mock('../../services/pdfService', () => ({ generatePDF }));
+vi.mock('../../services/analytics', () => ({ trackEvent: vi.fn() }));
 
 const element = (id: string, patch: Record<string, unknown> = {}) => ({ id, type: 'text', text: id, x: 10, y: 10, w: 80, h: 20, rotation: 0, fill: '', stroke: '',
   strokeWidth: 0, opacity: 1, fontSize: 12, ...patch });
@@ -107,6 +111,28 @@ it('switches variant in place, and explains a page the variant does not design',
   expect(onViewChange).toHaveBeenLastCalledWith({ nodeId: 'a', variantId: 'dark' });
   fireEvent.keyDown(document.body, { key: 'Home' });
   expect(screen.getByText('This variant has no design for this page.')).toBeVisible();
+});
+
+it('downloads the variant being shown as a PDF, with progress, and can be used again after a failure', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  let finish!: () => void, fail!: (error: Error) => void, onPage!: (done: number, total: number) => Promise<void>;
+  generatePDF.mockImplementation((_state, options) => { onPage = options.onPage; return new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; }); });
+  const value = project({ selectedNodeId: 'a' }); show(value);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Variant' }), { target: { value: 'dark' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+  await waitFor(() => expect(generatePDF).toHaveBeenCalledWith(value, expect.objectContaining({ variantId: 'dark', projectName: 'Planner' })));
+  expect(screen.getByRole('button', { name: /^Making PDF/ })).toBeDisabled();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); await onPage(1, 4); });
+  expect(screen.getByRole('button', { name: 'Making PDF, 25%' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(pageText()).toContain('Page b');
+  await act(async () => { fail(Error('No fonts')); });
+  expect(screen.getByRole('alert')).toHaveTextContent('The PDF could not be made. Try again.');
+  fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  await waitFor(() => expect(generatePDF).toHaveBeenCalledTimes(2));
+  await act(async () => { finish(); });
+  expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
 });
 
 it('starts at the root when the saved selection is not a page', () => {
