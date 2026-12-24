@@ -12,7 +12,7 @@ import type {
   WorkspaceBootstrapResult,
   WorkspaceSnapshot,
 } from '../../services/localWorkspace/index';
-import type { GalleryOpenRequest } from '../../services/galleryOpen';
+import type { EditorOpenAt, GalleryOpenRequest } from '../../services/galleryOpen';
 import { MigrationReceipt as MigrationReceiptScreen } from './MigrationReceipt';
 import { isNormalizedWorkspaceStore } from '../../services/localWorkspace/NormalizedWorkspaceStore';
 import { NormalizedWorkspaceBootstrapGate } from './NormalizedWorkspaceBootstrapGate';
@@ -35,6 +35,8 @@ export interface WorkspaceEditorMount {
   onWorkspaceChange(snapshot: WorkspaceSnapshot): void;
   /** Gallery Direct Open: the editor reports its first drawn frame, so the gate can lift its loading screen. */
   onReady(): void;
+  /** Gallery View First: where the viewer was left, set once when it lifts. */
+  openAt?: EditorOpenAt;
 }
 
 export interface WorkspaceBootstrapGateProps {

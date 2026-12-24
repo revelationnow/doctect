@@ -8,10 +8,13 @@ import { FONTS } from "../constants/editor";
 import { normalizeSvgColorsInTree, desaturateSvgColorsInTree, bakeElementOpacityIntoSvg } from "./svgColorNormalize";
 import { sortElementsForRender } from "./layers";
 import { isVisibleText, resolveTextFontSize } from "./textVisibility";
-import { MAX_NODES, MAX_REFERENCE_DEPTH, MAX_TRAVERSAL_DEPTH } from "../shared/projectLimits.js";
+import { MAX_REFERENCE_DEPTH, MAX_TRAVERSAL_DEPTH } from "../shared/projectLimits.js";
 import { createPdfTextLayoutSession } from "./pdfTextLayout";
 import { resolveTextOverflowSettings } from "./textOverflow";
 import { resolveTextContentBox } from "./textPadding";
+import { computePageOrder, findChildReferrerNode, resolveLinkTargetId, resolveReferenceNode } from "./pageLinks";
+
+export { computePageOrder };
 
 const DEBUG_PDF = false; // Set to true to see debug visuals
 const EMBEDDED_HELVETICA_FAMILY = '__embedded_helvetica__';
@@ -264,107 +267,6 @@ const FONT_URLS: Record<string, Record<string, string>> = {
     'archivo-black': {
         normal: 'https://raw.githubusercontent.com/google/fonts/main/ofl/archivoblack/ArchivoBlack-Regular.ttf'
     }
-};
-
-// Helper: Evaluate simple arithmetic expression or look up field
-const evaluateMath = (expr: string | number, data: Record<string, string>): number => {
-    const str = String(expr).trim();
-    if (!str) return 0;
-
-    // Simple integer
-    if (/^-?\d+$/.test(str)) return parseInt(str, 10);
-
-    // Addition
-    const plusIdx = str.indexOf('+');
-    if (plusIdx > -1) {
-        const l = str.substring(0, plusIdx).trim();
-        const r = str.substring(plusIdx + 1).trim();
-        return evaluateMath(l, data) + evaluateMath(r, data);
-    }
-
-    // Subtraction (Right-most minus that isn't start)
-    const minusIdx = str.lastIndexOf('-');
-    if (minusIdx > 0) {
-        // Check if preceding char is operator
-        const prevChar = str.charAt(minusIdx - 1);
-        if (prevChar !== '+' && prevChar !== '-') {
-            const l = str.substring(0, minusIdx).trim();
-            const r = str.substring(minusIdx + 1).trim();
-            return evaluateMath(l, data) - evaluateMath(r, data);
-        }
-    }
-
-    // Variable lookup
-    const val = data[str];
-    if (val !== undefined && val !== "") return parseInt(val, 10);
-
-    return 0;
-};
-
-// Helper: Find a node that refers to a specific child of the current node
-// Used for "child_referrer" linking and text resolution
-const findChildReferrerNode = (
-    currentNode: AppNode,
-    allNodes: Record<string, AppNode>,
-    startIndexVal: string | number,
-    countVal: string | number,
-    typeFilter?: string
-): AppNode | undefined => {
-    // 1. Resolve Start Index & Count with arithmetic
-    const start = evaluateMath(startIndexVal, currentNode.data || {});
-    const count = evaluateMath(countVal, currentNode.data || {});
-
-    // Default count to 1 if 0 provided (unless explicitly 0 meant no search, but usually implies 1 attempt)
-    // Actually, count 0 means loop runs 0 times. 
-    // If user provides count=0, nothing happens.
-    // However, for single link, usually count is at least 1 or -1.
-    const direction = count >= 0 ? 1 : -1;
-    const absCount = Math.abs(count);
-
-    // 3. Iterate
-    for (let i = 0; i < absCount; i++) {
-        const idx = start + (i * direction);
-        if (idx < 0) continue;
-
-        let targetChildId = (currentNode.children && currentNode.children[idx]) ? currentNode.children[idx] : undefined;
-        if (!targetChildId) continue;
-
-        const allReferrers = Object.values(allNodes).filter(n => n.referenceId === targetChildId);
-        let bestReferrer: AppNode | undefined;
-
-        if (typeFilter && typeFilter.trim() !== '') {
-            bestReferrer = allReferrers.find(ref => {
-                const parent = ref.parentId ? allNodes[ref.parentId] : null;
-                return parent && parent.type === typeFilter;
-            });
-        }
-
-        if (!bestReferrer && allReferrers.length > 0) {
-            bestReferrer = allReferrers[0];
-        }
-
-        if (bestReferrer && bestReferrer.parentId) {
-            return allNodes[bestReferrer.parentId];
-        }
-    }
-    return undefined;
-};
-
-const resolveReferenceNode = (
-    startNode: AppNode,
-    nodes: Record<string, AppNode>,
-): AppNode | undefined => {
-    const visited = new Set<string>();
-    let current = startNode;
-    for (let depth = 0; depth <= MAX_REFERENCE_DEPTH; depth += 1) {
-        if (visited.has(current.id)) return undefined;
-        visited.add(current.id);
-        if (!current.referenceId) return current;
-        const target = nodes[current.referenceId];
-        if (!target) return undefined;
-        current = target;
-    }
-    return undefined;
 };
 
 // Helper: Get all nodes that provide context to the current node (Ancestors, Referrers, Children)
@@ -808,25 +710,6 @@ interface GeneratePDFOptions {
     pageNodeIds?: string[];
 }
 
-export const computePageOrder = (state: Pick<AppState, 'nodes' | 'rootId'>): string[] => {
-    const pageNodes: string[] = [];
-    const visited = new Set<string>();
-    const pending = state.rootId ? [state.rootId] : [];
-    while (pending.length > 0 && visited.size < MAX_NODES) {
-        const nodeId = pending.pop()!;
-        if (visited.has(nodeId) || !Object.hasOwn(state.nodes, nodeId)) continue;
-        visited.add(nodeId);
-        const node = state.nodes[nodeId];
-        if (node.referenceId) continue;
-        pageNodes.push(nodeId);
-        const children = Array.isArray(node.children) ? node.children : [];
-        for (let index = Math.min(children.length, MAX_NODES) - 1; index >= 0; index -= 1) {
-            pending.push(children[index]);
-        }
-    }
-    return pageNodes;
-};
-
 export const generatePDF = async (state: AppState, options: GeneratePDFOptions = {}) => {
     const documentPages = computePageOrder(state);
     const pageNodes = options.pageNodeIds
@@ -993,94 +876,7 @@ export const generatePDF = async (state: AppState, options: GeneratePDFOptions =
             let resolvedTargetId: string | undefined;
 
             if (el.linkTarget && el.linkTarget !== 'none' && el.linkTarget !== 'url') {
-                if (el.linkTarget === 'parent' && node.parentId) {
-                    resolvedTargetId = node.parentId;
-                }
-                else if (el.linkTarget === 'child_index') {
-                    const idx = parseInt(el.linkValue || "0");
-                    if (!isNaN(idx) && node.children && node.children[idx]) {
-                        resolvedTargetId = node.children[idx];
-                    }
-                }
-                else if (el.linkTarget === 'specific_node' && el.linkValue) {
-                    resolvedTargetId = el.linkValue;
-                }
-                else if (el.linkTarget === 'sibling') {
-                    if (node.parentId) {
-                        const parent = state.nodes[node.parentId];
-                        if (parent) {
-                            const myIndex = parent.children.indexOf(node.id);
-                            if (myIndex !== -1) {
-                                const offset = parseInt(el.linkValue || "1");
-                                const targetIndex = myIndex + offset;
-
-                                // 1. Try standard sibling link
-                                if (targetIndex >= 0 && targetIndex < parent.children.length) {
-                                    resolvedTargetId = parent.children[targetIndex];
-                                }
-                                // 2. Cousin Fallback Logic (if sibling doesn't exist)
-                                else if (parent.parentId) {
-                                    const grandparent = state.nodes[parent.parentId];
-                                    if (grandparent) {
-                                        const parentIndex = grandparent.children.indexOf(parent.id);
-                                        if (parentIndex !== -1) {
-                                            // Determine direction: Forward (>0) or Backward (<0)
-                                            const direction = offset > 0 ? 1 : -1;
-                                            let uncleIndex = parentIndex + direction;
-
-                                            // Search for the nearest "Uncle" (Parent's Sibling) that has children of the same template type
-                                            while (uncleIndex >= 0 && uncleIndex < grandparent.children.length) {
-                                                const uncleId = grandparent.children[uncleIndex];
-                                                const uncle = state.nodes[uncleId];
-
-                                                if (uncle && uncle.children && uncle.children.length > 0) {
-                                                    // Find children of same type as current node
-                                                    const candidates = uncle.children
-                                                        .map(cId => state.nodes[cId])
-                                                        .filter(c => c && c.type === node.type);
-
-                                                    if (candidates.length > 0) {
-                                                        // Forward: Pick First Child. Backward: Pick Last Child.
-                                                        const cousin = direction > 0 ? candidates[0] : candidates[candidates.length - 1];
-                                                        resolvedTargetId = cousin.id;
-                                                        break; // Found matching cousin, stop searching
-                                                    }
-                                                }
-                                                uncleIndex += direction;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                else if (el.linkTarget === 'ancestor') {
-                    const levels = Math.max(1, parseInt(el.linkValue || "1"));
-                    let curr: AppNode | undefined = node;
-                    for (let i = 0; i < levels; i++) {
-                        if (curr && curr.parentId) curr = state.nodes[curr.parentId];
-                        else { curr = undefined; break; }
-                    }
-                    if (curr) resolvedTargetId = curr.id;
-                }
-                else if (el.linkTarget === 'referrer') {
-                    const myId = resolveReferenceNode(node, state.nodes)?.id || node.id;
-                    const referrers = Object.values(state.nodes).filter(n => n.referenceId === myId);
-                    if (referrers.length > 0) {
-                        const refNode = referrers[0];
-                        if (refNode.parentId) {
-                            resolvedTargetId = refNode.parentId;
-                        }
-                    }
-                }
-                else if (el.linkTarget === 'child_referrer') {
-                    const startIndex = el.linkValue || "0";
-                    const count = el.linkValue ? (el.linkSecondaryValue || "1") : "1";
-
-                    const referrerNode = findChildReferrerNode(node, state.nodes, startIndex, count, el.linkReferrerParentType);
-                    if (referrerNode) resolvedTargetId = referrerNode.id;
-                }
+                resolvedTargetId = resolveLinkTargetId(el, node, state.nodes);
 
                 // If internal link configured but no target resolved, or the target is no page at all -> SKIP.
                 // A page merely left out of a subset export keeps its link element (drawn, not annotated).

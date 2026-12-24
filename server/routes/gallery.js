@@ -7,6 +7,7 @@ import { lockUser } from '../moderationSupport.js';
 import { canModerateRole } from '../ownerAuthority.js';
 import { insertPlatformAudit, validateReason } from '../platformAudit.js';
 import { decodeStateRow } from '../stateCodec.js';
+import { sendJsonGzipped } from '../compressedJson.js';
 import { lockProjectRows } from '../projectLocks.js';
 import { ALL_CATEGORIES, ALL_FORMATS, normalizeTag } from '../../shared/galleryFacets.js';
 
@@ -385,7 +386,7 @@ router.get('/api/gallery/:id/state', optionalAuth, loadPublicProject, async (req
     const rows = await query('SELECT state_json, state_gzip FROM commits WHERE id = $1', [p.published_commit_id]);
     if (!rows[0]) return res.status(404).json({ error: 'Commit not found' });
     await countDownload(req, p.id);
-    res.json({ name: p.published_name, state: decodeStateRow(rows[0]) });
+    await sendJsonGzipped(req, res, { name: p.published_name, state: decodeStateRow(rows[0]) });
 });
 
 router.post('/api/gallery/:id/report', optionalAuth, loadPublicProject, async (req, res) => {

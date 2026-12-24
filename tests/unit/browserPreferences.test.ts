@@ -23,6 +23,7 @@ const fixedPreferenceKeys = [
   'doctect-device-export',
   'doctect-properties-panel-collapsed',
   'doctect-sidebar-collapsed',
+  'doctect-opening-rate',
 ] as const satisfies readonly BrowserPreferenceKey[];
 
 const rejectedRuntimeKeys = [

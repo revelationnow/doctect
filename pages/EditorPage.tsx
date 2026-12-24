@@ -41,6 +41,7 @@ import type {
 } from '../services/localWorkspace/index';
 import type { GeneratedProject } from '../services/validateGeneratedProject';
 import type { CloudProject } from '../services/cloudApi';
+import type { EditorOpenAt } from '../services/galleryOpen';
 import type { AppState } from '../types';
 import { TouchColorPickerHost } from '../components/color/TouchColorPickerHost';
 
@@ -53,6 +54,7 @@ export interface EditorPageProps {
   onWorkspaceChange?: (snapshot: WorkspaceSnapshot) => void;
   /** Gallery Direct Open: called once after the editor's first drawn frame, so the gate can lift its loading screen. */
   onReady?: () => void;
+  openAt?: EditorOpenAt;
 }
 
 interface ClosingProjectIntent {
@@ -101,8 +103,8 @@ export function EditorPage(props: EditorPageProps): React.ReactElement {
   // Constructor identity is fixed. Failure never switches a normalized store to a historical writer.
   return isNormalizedWorkspaceStore(props.store) ? <NormalizedEditorPage {...props} /> : <LegacyEditorPage {...props} />;
 }
-function NormalizedProjectPane({ editing, store, project, active, onCreateGeneratedProject, onSaveCustomPreset }: {
-  editing: WorkspaceEditingSession; store: LocalWorkspaceStore; project: WorkspaceProject; active: boolean;
+function NormalizedProjectPane({ editing, store, project, active, openAt, onCreateGeneratedProject, onSaveCustomPreset }: {
+  editing: WorkspaceEditingSession; store: LocalWorkspaceStore; project: WorkspaceProject; active: boolean; openAt?: EditorOpenAt;
   onCreateGeneratedProject: React.ComponentProps<typeof ProjectEditor>['onCreateGeneratedProject'];
   onSaveCustomPreset: React.ComponentProps<typeof ProjectEditor>['onSaveCustomPreset'];
 }) {
@@ -111,7 +113,7 @@ function NormalizedProjectPane({ editing, store, project, active, onCreateGenera
     resolveAuthority: () => editing.project(project.id), flushPending: () => editing.flush(project.id) });
   useLayoutEffect(() => editing.registerWriter(project.id, writer), [editing, project.id, writer.writeOwner]);
   useLayoutEffect(() => { editing.noteWriter(project.id, writer); }, [editing, project.id, writer.documentState, writer.preferenceState]);
-  return <ProjectEditor projectId={project.id} projectName={project.name} initialState={project.initialState} isActive={active}
+  return <ProjectEditor projectId={project.id} projectName={project.name} initialState={project.initialState} isActive={active} openAt={openAt}
     incremental={binding}
     onDocumentEdit={event => { void editing.persistEditor(project.id, event.editorGeneration, () => writer.updateDocument(project.id, event, epoch)); }}
     onPreferencesChange={(patch, metadata) => { void editing.persistEditor(project.id, metadata.editorGeneration,
@@ -127,6 +129,7 @@ function EditorPageShell({
   initialWarnings,
   onWorkspaceChange,
   onReady,
+  openAt,
   writes,
   editing,
 }: EditorPageProps & { writes: PageWrites; editing?: WorkspaceEditingSession }): React.ReactElement {
@@ -576,6 +579,7 @@ function EditorPageShell({
             >
               {editing ? <NormalizedProjectPane editing={editing} store={store} project={project}
                 active={project.id === activeProjectId && !editing.getSnapshot().blocked}
+                openAt={openAt?.projectId === project.id ? openAt : undefined}
                 onCreateGeneratedProject={(name, generated, source) => handleCreateGeneratedProject(project.id, name, generated, source)}
                 onSaveCustomPreset={handleSaveCustomPreset} /> : <ProjectEditor
                 projectId={project.id}

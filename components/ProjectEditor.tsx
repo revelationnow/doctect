@@ -41,6 +41,7 @@ import type { EditorEffect, EditorSourceBinding, IncrementalEditorCallbacks, Edi
 import { createEditOperations, createStructuralEditorOperations, prepareLayerEdit, type StructuralEditorEdit } from '../services/document/editOperations';
 import type { DocumentChange, EditorElementIntent } from '../services/document/contracts';
 import type { HistorySelection } from '../services/document/history';
+import type { EditorOpenAt } from '../services/galleryOpen';
 
 interface HistoryState {
     past: DocumentSnapshot[];
@@ -56,6 +57,8 @@ interface CommonProjectEditorProps {
     onStateChange?: (state: AppState) => void;
     onCreateGeneratedProject: (name: string, project: GeneratedProject, source: GeneratorSourceDraft) => Promise<boolean>;
     onSaveCustomPreset: (title: string, description: string, initialState: AppState) => Promise<boolean>;
+    /** Gallery View First (incremental editor only): when set, the editor moves to this page and variant once. */
+    openAt?: EditorOpenAt;
 }
 
 type ProjectEditorProps = CommonProjectEditorProps & (
@@ -1227,6 +1230,17 @@ function IncrementalProjectEditor(props: CommonProjectEditorProps & { incrementa
         editor.updateSession({ selectedTemplateIds: selectedTemplateId ? [selectedTemplateId] : [], selectedElementIds: [] });
         editor.updatePreferences({ activeVariantId, selectedTemplateId });
     });
+    const { openAt } = props;
+    // Before paint, so the page the viewer was left on is the first one the uncovered editor shows. It must stay in this
+    // component, after the effect that sets `committed`: a child's effect would run first, while actions are disabled.
+    useLayoutEffect(() => {
+        if (!openAt) return;
+        const current = read();
+        if (openAt.variantId !== current.activeVariantId) handleSelectVariant(openAt.variantId);
+        if (!Object.hasOwn(current.nodes, openAt.nodeId)) return;
+        if (current.viewMode !== 'hierarchy') changeViewMode('hierarchy');
+        select('node', openAt.nodeId, false, false);
+    }, [openAt]);
     const patchNodes: IncrementalPropertyActions['patchNodes'] = (ids, updates) => {
         if (!targetIsCurrent()) return;
         command((ops, context) => ids.flatMap(id => {

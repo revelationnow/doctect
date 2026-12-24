@@ -11,6 +11,7 @@ const fixedBrowserPreferenceKeys = [
   'doctect-device-export',
   'doctect-properties-panel-collapsed',
   'doctect-sidebar-collapsed',
+  'doctect-opening-rate',
 ] as const;
 
 const migrationReceiptPrefix = 'doctect_workspace_migration_receipt_seen:';
