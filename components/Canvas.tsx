@@ -28,6 +28,7 @@ import { gridDisplayStep, pullDistancePx } from '../services/snapping/settings';
 import { computeResizedBox, rightAngleAabb, worldEdgesForHandle } from '../services/snapping/resize';
 import { elementAabb, isRightAngle, rotateVector, unionBox } from '../services/geometry/elementBox';
 import { SnapGuides } from './canvas/SnapGuides';
+import { useViewOnly } from './editor-layout/ViewOnlyContext';
 
 export interface CanvasInteraction {
     isCurrent(): boolean;
@@ -321,7 +322,9 @@ export const Canvas: React.FC<CanvasProps> = ({
     };
     // Desktop double-click and touch double-tap enter editing here. Touch hands over the owner it
     // already holds (see selectThroughTap); desktop captures a fresh one, as before.
+    const viewOnly = useViewOnly();
     const beginEditing = (element: TemplateElement, owner?: CanvasInteraction) => {
+        if (viewOnly) return;
         const layer = element.layerId ? template.layers?.find(item => item.id === element.layerId) : undefined;
         if (!layer?.locked) beginInlineEditing(element.id, owner ?? captureInteraction?.());
     };
@@ -716,6 +719,7 @@ export const Canvas: React.FC<CanvasProps> = ({
     };
 
     const openSelectUnderMenuAt = (clientX: number, clientY: number) => {
+        if (viewOnly) return false;
         const stack = hitTestPoint(clientToCanvas(clientX, clientY), elements, template.layers, nodes, currentNodeId);
         if (stack.length === 0) return false;
         setSelectUnderMenu({ x: clientX, y: clientY, stack });

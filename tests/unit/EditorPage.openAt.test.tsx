@@ -38,6 +38,12 @@ it('moves the open project to the page and variant the viewer was left on, in pa
   expect(h.messages.map(value => value.request.type).filter(type => ['document-batch', 'structural-command', 'replace-document'].includes(type))).toEqual([]);
 });
 
+it('stays in template view on the template and preview page the viewer was left on', async () => {
+  await act(async () => { setOpenAt({ projectId: h.project.id, nodeId: 'second', variantId: 'dark', templateId: 'page-1' }); });
+  await act(async () => { await h.editing.flush(); });
+  expect(saved()).toMatchObject({ viewMode: 'templates', activeVariantId: 'dark', selectedTemplateId: 'page-1' });
+});
+
 it('ignores a position meant for another project or a page that does not exist', async () => {
   const { selectedNodeId, activeVariantId, viewMode } = saved();
   await act(async () => { setOpenAt({ projectId: 'someone-else', nodeId: 'second', variantId: 'dark' }); });

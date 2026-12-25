@@ -25,7 +25,9 @@ about 2 s after the click.
 `OpeningProjectViewer` replaces the checklist once a gallery download is in memory and its save has started. It draws
 pages with `ReadOnlyPagePreview` and offers previous/next page, theme (variant) choice, the pages' own links, and
 Left/Right/Home keys. It follows the PDF's rules: page order is the PDF's, and an element whose internal link resolves to no page, or a grid
-with no items, is not drawn. URL links open in a new tab, for http, https and mailto only. The page tree, Generator and export are absent.
+with no items, is not drawn. URL links open in a new tab, for http, https and mailto only. **Download PDF** exports the
+variant on screen (added at the user's request, 2026-12-24). The page tree, Generator and other exports are absent
+here; **Go to the editor** leads to them (see the last section).
 
 It is used only when the estimate is over 3 s. A small project would only flash it. If the viewer cannot
 draw the project, the checklist stays, exactly as today.
@@ -91,3 +93,24 @@ Daylight 2027 (Paper Pro, three themes), production build, Chromium, local serve
 - The local server answers at once. On the live site the download comes first; it is about fifteen times smaller now.
 - The estimate read "About 15 seconds left" at 2 s and "Almost ready" at 18 s.
 - The shared link rules gave the same target as the old PDF code for all 40,572 Daylight links and 180,000 random ones.
+
+### PDF download from the viewer
+
+The export runs on the page's main thread and yields every 40 ms, so pages still turn and the save keeps moving. It was
+first unusable: 48 to 67 s, and it held the editor back to 54 to 74 s. 80% of any large export went on rescanning every
+node for each piece of text. Indexing the references once and keeping each node's context cut the export of Daylight's
+1,203 pages from 43.6 s to 6.7 s in the editor, and to 7.1 s in the viewer during a save. The editor then opened at
+20.2 s, and 25.3 s in a phone-sized window.
+
+### The editor before the save is done
+
+Added at the user's request (2026-12-24): when the wait is expected to pass 5 s, or does, **Go to the editor** replaces the
+viewer with the editor itself, under the same progress bar and view only. The alternative, an editable editor whose edits
+are added after the save, was offered and not chosen: closing the tab early would lose them.
+
+- `ViewOnlyProjectEditor` runs the in-memory editor on the downloaded project. `viewOnlyModel` passes on viewing actions
+  only (pages, templates, variants, zoom, grid, PDF export); every other action does nothing, including ones added later.
+  Locking the state alone would not do: some edits change the project in place.
+- `ViewOnlyContext` hides or dims the edit controls. The pan tool stays on. Switched-off groups keep their place, so
+  nothing jumps when editing unlocks. "Export as template" is off too: its dialog would vanish at the handover.
+- The page, variant and template view carry over to the full editor. Zoom and opened tree branches do not.

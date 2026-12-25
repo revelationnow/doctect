@@ -6,6 +6,7 @@ import type { TouchEditorActions } from './touchActions';
 import type { EditorChrome } from './EditorChromeContext';
 import { useBackDismiss, useOverlayLinkReplace } from './useBackDismiss';
 import { trapTab } from './focusTrap';
+import { useViewOnly } from './ViewOnlyContext';
 import { MENU_ROW_CLASS, MenuListContext, type MenuListHost } from './MenuListContext';
 import { ALIGN_ACTIONS } from '../../services/alignElements';
 import { GRID_QUICK_PICKS, MAX_GRID_SIZE, MIN_GRID_SIZE, formatGuideValue } from '../../services/snapping/settings';
@@ -93,6 +94,7 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 export function OverflowMenu({ open, onClose, actions, chrome }: {
     open: boolean; onClose: () => void; actions: TouchEditorActions; chrome: EditorChrome | null;
 }) {
+    const viewOnly = useViewOnly();
     const svgInput = useRef<HTMLInputElement>(null);
     const dialog = useRef<HTMLDivElement>(null);
     // Latest onClose without re-running the open/close effect when the parent passes a new closure.
@@ -149,7 +151,7 @@ export function OverflowMenu({ open, onClose, actions, chrome }: {
                     <Item label="Export PDF" onClick={run(actions.exportPdf)} disabled={actions.isExporting} />
                     <Item label="Export all variants" onClick={run(actions.exportAllVariants)}
                         disabled={actions.isExporting || !actions.canExportAllVariants} />
-                    <Item label="Export as template…" onClick={run(actions.exportForDevice)} disabled={actions.isExporting} />
+                    <Item label="Export as template…" onClick={run(actions.exportForDevice)} disabled={actions.isExporting || viewOnly} />
                     <Item label="Greyscale export" onClick={actions.toggleGreyscale} checked={actions.greyscale} />
                 </Group>
                 <Group title="Canvas">
@@ -170,7 +172,7 @@ export function OverflowMenu({ open, onClose, actions, chrome }: {
                         </label>
                     )}
                 </Group>
-                <Group title="Project">
+                {!viewOnly && <Group title="Project">
                     <Item label="JSON" onClick={run(actions.openJson)} />
                     <Item label="Generator" onClick={run(actions.openGenerator)} />
                     <Item label="Save preset" onClick={run(actions.savePreset)} />
@@ -182,7 +184,7 @@ export function OverflowMenu({ open, onClose, actions, chrome }: {
                             if (file) { actions.importSvg(file); onClose(); }
                             event.target.value = '';
                         }} />
-                </Group>
+                </Group>}
                 {chrome && (
                     <>
                         <MenuListContext.Provider value={listHost}>

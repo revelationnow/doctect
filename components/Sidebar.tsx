@@ -5,6 +5,7 @@ import { Layers, LayoutTemplate, Plus, Trash2, Copy, Pencil, Check, X } from 'lu
 import clsx from 'clsx';
 import { NodeItem } from './sidebar/NodeItem';
 import { TemplateItem } from './sidebar/TemplateItem';
+import { useViewOnly } from './editor-layout/ViewOnlyContext';
 
 interface SidebarProps {
     state: AppState;
@@ -32,6 +33,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     const variantList = Object.values(props.state.variants || {});
     const [isEditingVariantName, setIsEditingVariantName] = useState(false);
     const [editingName, setEditingName] = useState('');
+    const viewOnly = useViewOnly();
 
     const handleStartRename = () => {
         setEditingName(activeVariant?.name || '');
@@ -108,6 +110,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
                                         <option key={v.id} value={v.id}>{v.name}</option>
                                     ))}
                                 </select>
+                                {!viewOnly && <>
                                 <button
                                     onClick={handleStartRename}
                                     className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-100 rounded"
@@ -144,6 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
                                         <Plus size={12} />
                                     </button>
                                 )}
+                                </>}
                             </>
                         )}
                     </div>
@@ -165,12 +169,12 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
                     />
                 ) : (
                     <div className="px-2 space-y-1">
-                        <button
+                        {!viewOnly && <button
                             onClick={props.onAddTemplate}
                             className="w-full py-2 mb-2 border border-dashed border-slate-300 rounded-lg text-slate-500 text-sm hover:border-blue-400 hover:text-blue-500 hover:bg-blue-50 flex items-center justify-center gap-2"
                         >
                             <Plus size={16} /> New Template
-                        </button>
+                        </button>}
                         {Object.values(props.state.variants[props.state.activeVariantId]?.templates || {}).map((tpl: PageTemplate) => (
                             <TemplateItem
                                 key={tpl.id}

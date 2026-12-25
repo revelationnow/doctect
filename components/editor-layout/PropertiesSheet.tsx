@@ -1,5 +1,6 @@
 import React, { useId, useRef } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { useViewOnly } from './ViewOnlyContext';
 
 export type SheetDetent = 'peek' | 'half' | 'full';
 export const SHEET_PEEK_PX = 72;
@@ -26,6 +27,7 @@ export function PropertiesSheet({ detent, onDetentChange, title, actions, childr
     const dragStartY = useRef<number | null>(null);
     const suppressClick = useRef(false);
     const contentId = useId();
+    const viewOnly = useViewOnly();
     const open = detent !== 'peek';
 
     const onPointerDown = (event: React.PointerEvent) => {
@@ -68,7 +70,7 @@ export function PropertiesSheet({ detent, onDetentChange, title, actions, childr
                 <button type="button" data-testid="properties-sheet-toggle" aria-expanded={open} aria-controls={contentId}
                     className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-4 text-sm font-semibold text-blue-700"
                     onClick={() => onDetentChange(open ? 'peek' : 'half')}>
-                    {open ? <>Done <ChevronDown size={16} aria-hidden /></> : <>Edit <ChevronUp size={16} aria-hidden /></>}
+                    {open ? <>Done <ChevronDown size={16} aria-hidden /></> : <>{viewOnly ? 'Details' : 'Edit'} <ChevronUp size={16} aria-hidden /></>}
                 </button>
             </div>
             <div id={contentId} data-testid="properties-sheet-content" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" hidden={!open}>{children}</div>

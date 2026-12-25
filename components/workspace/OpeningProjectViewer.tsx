@@ -1,18 +1,30 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, LoaderCircle, PanelsTopLeft } from 'lucide-react';
 import type { AppNode, AppState, TemplateElement } from '../../types';
+import { useEditorFormFactor } from '../../hooks/useEditorFormFactor';
+import { trackEvent } from '../../services/analytics';
 import { fitTemplateScale } from '../../services/generatorVisualPreview';
 import { computePageOrder, resolveLinkTargetId, resolveReferenceNode } from '../../services/pageLinks';
 import { describeTimeLeft, openingProgress } from '../../services/openingEstimate';
+import { yieldBetweenPages } from '../../services/exportYield';
+import { loadProjectState } from '../../services/loadProjectState';
 import { sortElementsForRender } from '../../services/layers';
+import { FormFactorProvider } from '../editor-layout/FormFactorContext';
+import { ViewOnlyProjectEditor } from '../ProjectEditor';
 import { ReadOnlyPagePreview } from '../canvas/ReadOnlyPagePreview';
 import { getElementBounds, gridLeadingOffset, traverseGridData } from '../canvas/elementBounds';
 
 /** What the viewer shows: enough of a downloaded project to draw it. */
 export type ViewableProject = Pick<AppState, 'nodes' | 'rootId' | 'variants' | 'activeVariantId' | 'selectedNodeId'>;
-export interface OpeningView { nodeId: string; variantId: string }
+export interface OpeningView { nodeId: string; variantId: string; templateId?: string }
+
+/** A wait longer than this, expected or actual, offers the editor itself, view only. */
+const EDITOR_OFFER_MS = 5000;
+/** Keys the view-only editor needs for its buttons and sheets. None of them edits in the editor waiting underneath. */
+const EDITOR_KEYS = new Set(['Tab', 'Enter', ' ', 'Escape']);
 
 interface OpeningProjectViewerProps {
+  projectId: string;
   name: string;
   project: ViewableProject;
   /** `performance.now()` when storing the project began, and how long that is expected to take. */
@@ -24,7 +36,7 @@ interface OpeningProjectViewerProps {
 
 /** Gallery View First: the project, view only, while the browser stores it. Nothing here can edit, so leaving or a
  * failed save never costs work. Pages, their order and their links follow the PDF export. */
-export function OpeningProjectViewer({ name, project, startedAt, estimateMs, onViewChange }: OpeningProjectViewerProps) {
+export function OpeningProjectViewer({ projectId, name, project, startedAt, estimateMs, onViewChange }: OpeningProjectViewerProps) {
   const pages = useMemo(() => computePageOrder(project), [project]);
   const pageIndex = useMemo(() => new Map(pages.map((id, index) => [id, index])), [pages]);
   const pageFor = useCallback((id: string | undefined): string | undefined => {
@@ -36,6 +48,16 @@ export function OpeningProjectViewer({ name, project, startedAt, estimateMs, onV
     const next = { ...view, ...patch };
     setView(next); onViewChange(next);
   }, [view, onViewChange]);
+
+  const [editorState, setEditorState] = useState<AppState>();
+  const waitIsLong = useWaitIsLong(startedAt, estimateMs), editorArea = useRef<HTMLDivElement>(null);
+  const openEditor = () => {
+    // The loader fills in what an older or partial project lacks, on its own copy.
+    const state = loadProjectState(project).state;
+    setEditorState({ ...state, viewMode: 'hierarchy', activeVariantId: view.variantId, selectedNodeId: view.nodeId, selectedNodeIds: [view.nodeId] });
+  };
+  const inEditor = editorState !== undefined;
+  useEffect(() => { if (inEditor) editorArea.current?.focus({ preventScroll: true }); }, [inEditor]);
 
   const node = project.nodes[view.nodeId], index = pageIndex.get(view.nodeId) ?? 0;
   const variants = Object.values(project.variants);
@@ -63,11 +85,27 @@ export function OpeningProjectViewer({ name, project, startedAt, estimateMs, onV
   useEffect(() => {
     // The editor mounts underneath before this lifts, and its shortcuts listen on the window. Taking every key in the
     // capture phase keeps a stray Delete from reaching it. Buttons still work: activation is a default action.
-    const listener = (event: KeyboardEvent) => { event.stopImmediatePropagation(); keys.current(event); };
+    const listener = (event: KeyboardEvent) => {
+      if (inEditor && EDITOR_KEYS.has(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) return;
+      event.stopImmediatePropagation();
+      if (!inEditor) keys.current(event);
+    };
     window.addEventListener('keydown', listener, true);
     return () => window.removeEventListener('keydown', listener, true);
-  }, []);
+  }, [inEditor]);
 
+  if (editorState) return (
+    // Below the editor's own sheets and dialogs, which open at the end of the page at z-50.
+    <main className="fixed inset-0 z-40 flex flex-col bg-white text-slate-900" aria-labelledby="opening-viewer-heading">
+      <header className="border-b border-slate-200 px-4 pb-2 pt-3">
+        <h1 id="opening-viewer-heading" className="truncate text-sm font-semibold">Opening “{name}”</h1>
+        <SavingProgress startedAt={startedAt} estimateMs={estimateMs} message="View only until this is saved. Then you can edit." />
+      </header>
+      <div ref={editorArea} tabIndex={-1} role="region" aria-label="Editor, view only" className="min-h-0 flex-1 outline-none">
+        <ViewOnlyEditor projectId={projectId} name={name} initialState={editorState} onViewChange={onViewChange} />
+      </div>
+    </main>
+  );
   return (
     <main className="fixed inset-0 z-[200] flex flex-col bg-slate-200 text-slate-900" aria-labelledby="opening-viewer-heading">
       <header className="bg-white px-4 pb-2 pt-3">
@@ -91,6 +129,13 @@ export function OpeningProjectViewer({ name, project, startedAt, estimateMs, onV
             </select>
           </label>
         )}
+        <DownloadPdf name={name} project={project} variantId={view.variantId} />
+        {waitIsLong && (
+          <button type="button" onClick={openEditor} title="Look around the editor while the project is saved. Editing unlocks when that is done."
+            className="inline-flex min-h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 font-medium text-slate-800 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+            <PanelsTopLeft size={16} aria-hidden="true" /> Go to the editor
+          </button>
+        )}
       </nav>
       <div ref={area} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
         {template ? (
@@ -104,6 +149,22 @@ export function OpeningProjectViewer({ name, project, startedAt, estimateMs, onV
   );
 }
 
+/** The editor in the layout this window gets, as EditorPage sets it up. */
+function ViewOnlyEditor(props: React.ComponentProps<typeof ViewOnlyProjectEditor>) {
+  const { layout, input } = useEditorFormFactor();
+  return <FormFactorProvider value={layout} input={input}><ViewOnlyProjectEditor {...props} /></FormFactorProvider>;
+}
+
+function useWaitIsLong(startedAt: number, estimateMs: number): boolean {
+  const [long, setLong] = useState(estimateMs > EDITOR_OFFER_MS);
+  useEffect(() => {
+    if (long) return undefined;
+    const timer = setTimeout(() => setLong(true), Math.max(0, startedAt + EDITOR_OFFER_MS - performance.now()));
+    return () => clearTimeout(timer);
+  }, [long, startedAt]);
+  return long;
+}
+
 function PageButton({ label, target, onShow, children }: { label: string; target: string | undefined; onShow(id: string): void; children: React.ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} disabled={target === undefined} onClick={() => { if (target !== undefined) onShow(target); }}
@@ -113,7 +174,34 @@ function PageButton({ label, target, onShow, children }: { label: string; target
   );
 }
 
-function SavingProgress({ startedAt, estimateMs }: { startedAt: number; estimateMs: number }) {
+/** Exports the shown variant while the save goes on. It yields between pages so the viewer stays usable, and carries on
+ * to the download if the editor takes over first. */
+function DownloadPdf({ name, project, variantId }: { name: string; project: ViewableProject; variantId: string }) {
+  const [percent, setPercent] = useState<number>(), [failed, setFailed] = useState(false);
+  const busy = percent !== undefined;
+  const download = async () => {
+    setPercent(0); setFailed(false);
+    try {
+      // Loaded on demand: most people only look.
+      const { generatePDF } = await import('../../services/pdfService');
+      await generatePDF(project as AppState, { variantId, projectName: name, onPage: yieldBetweenPages(setPercent) });
+      trackEvent('pdf_exported', { source: 'opening-viewer' });
+    } catch (error) {
+      console.error('Could not export the PDF while the project is being saved:', error);
+      setFailed(true);
+    } finally { setPercent(undefined); }
+  };
+  return <>
+    <button type="button" onClick={() => { void download(); }} disabled={busy}
+      className="inline-flex min-h-9 items-center gap-2 rounded-md bg-blue-600 px-3 font-medium tabular-nums text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-wait disabled:bg-blue-800">
+      {busy ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
+      {busy ? `Making PDF, ${percent}%` : 'Download PDF'}
+    </button>
+    {failed && <p role="alert" className="text-red-700">The PDF could not be made. Try again.</p>}
+  </>;
+}
+
+function SavingProgress({ startedAt, estimateMs, message = 'Saving to this browser. You can edit in a moment.' }: { startedAt: number; estimateMs: number; message?: string }) {
   const elapsedNow = () => performance.now() - startedAt;
   const [elapsed, setElapsed] = useState(elapsedNow), bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -132,7 +220,7 @@ function SavingProgress({ startedAt, estimateMs }: { startedAt: number; estimate
   const progress = openingProgress(elapsed, estimateMs), timeLeft = describeTimeLeft(elapsed, estimateMs);
   return <>
     <div className="mt-0.5 flex flex-wrap justify-between gap-x-4 text-sm text-slate-600">
-      <p role="status">Saving to this browser. You can edit in a moment.</p>
+      <p role="status">{message}</p>
       <p aria-hidden="true" className="text-slate-800">{timeLeft}</p>
     </div>
     <div role="progressbar" aria-label="Saving the project" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}

@@ -42,6 +42,8 @@ import { createEditOperations, createStructuralEditorOperations, prepareLayerEdi
 import type { DocumentChange, EditorElementIntent } from '../services/document/contracts';
 import type { HistorySelection } from '../services/document/history';
 import type { EditorOpenAt } from '../services/galleryOpen';
+import { yieldBetweenPages } from '../services/exportYield';
+import { ViewOnlyContext, switchedOff, useViewOnly } from './editor-layout/ViewOnlyContext';
 
 interface HistoryState {
     past: DocumentSnapshot[];
@@ -66,7 +68,7 @@ type ProjectEditorProps = CommonProjectEditorProps & (
     | { incremental?: undefined; onDocumentEdit?: never; onPreferencesChange?: never }
 );
 
-function useLegacyEditor({ projectId, projectName, initialState, isActive, onNameChange, onStateChange, onCreateGeneratedProject, onSaveCustomPreset }: CommonProjectEditorProps) {
+function useLegacyEditor({ projectId, projectName, initialState, isActive, onNameChange, onStateChange, onCreateGeneratedProject, onSaveCustomPreset, viewOnly = false }: CommonProjectEditorProps & { viewOnly?: boolean }) {
     const [state, setState] = useState<AppState>(initialState);
 
     const [deleteConfirmState, setDeleteConfirmState] = useState<{ isOpen: boolean, nodeIds: string[] }>({ isOpen: false, nodeIds: [] });
@@ -979,7 +981,8 @@ function useLegacyEditor({ projectId, projectName, initialState, isActive, onNam
                     await generatePDF(state, {
                         isGreyscale: exportGreyscale,
                         variantId: vid,
-                        projectName: projectId.split('-')[0]
+                        // View only, the project is being saved meanwhile: let that and the page itself keep going.
+                        ...(viewOnly ? { projectName, onPage: yieldBetweenPages() } : { projectName: projectId.split('-')[0] })
                     });
                 }
                 trackEvent('pdf_exported', { 
@@ -1099,6 +1102,49 @@ type EditorViewModel = Omit<ReturnType<typeof useLegacyEditor>, 'toolbarStateSet
 
 function LegacyProjectEditor(props: CommonProjectEditorProps) {
     return <ProjectEditorView {...useLegacyEditor(props)} />;
+}
+
+/** The editor's actions that only change what is shown, not the project. */
+const VIEW_ACTIONS: ReadonlySet<string> = new Set<keyof EditorViewModel>(['changeViewMode', 'handleSelectVariant', 'setPreferences', 'setResizingPanel',
+    'toggleLayers', 'setExportGreyscale', 'handleExportPDF', 'exportSnapshot', 'getActiveTemplates']);
+const noEdit = () => {};
+
+/** The editor's model with every action switched off except the viewing ones above and those rebuilt here. An action added
+ * later is therefore off until it is listed. Some edits change the project in place, so none may even start. */
+function viewOnlyModel({ toolbarStateSetter: _, ...model }: ReturnType<typeof useLegacyEditor>): EditorViewModel {
+    const off = Object.fromEntries(Object.entries(model).map(([key, value]) => [key, typeof value === 'function' && !VIEW_ACTIONS.has(key) ? noEdit : value])) as unknown as typeof model;
+    const preview = (templatePreviewNodeId: string | null | undefined) => model.setSession({ templatePreviewNodeId } as Partial<EditorSessionState>);
+    return {
+        ...off, currentTemplate: model.currentTemplate, canUndo: false, canRedo: false,
+        // One at a time: a selection of several only serves edits.
+        handleSelectNode: id => model.handleSelectNode(id, false, false),
+        handleSelectTemplate: id => model.handleSelectTemplate(id, false, false),
+        setSession: patch => { if ('templatePreviewNodeId' in patch) preview(patch.templatePreviewNodeId); },
+        toolbarActions: { onToolChange: noEdit, onAlign: noEdit, onPreferencesChange: model.setPreferences, onPreviewNodeChange: preview },
+    };
+}
+
+/** Gallery View First: the editor on a project that is still being saved. Everything can be looked at and exported to PDF;
+ * nothing can be changed. The pan tool stays on, so nothing on the page can be picked up. */
+export function ViewOnlyProjectEditor({ projectId, name, initialState, onViewChange }: {
+    projectId: string; name: string; initialState: AppState;
+    onViewChange(view: { nodeId: string; variantId: string; templateId?: string }): void;
+}) {
+    const [start] = useState<AppState>(() => ({ ...initialState, tool: 'hand', selectedElementIds: [], showJsonModal: false, showNodeSelector: false }));
+    const model = useLegacyEditor({ projectId, projectName: name, initialState: start, isActive: false, viewOnly: true, onNameChange: noEdit,
+        onCreateGeneratedProject: async () => false, onSaveCustomPreset: async () => false });
+    const { state, effectivePreviewNodeId } = model;
+    const templateId = state.viewMode === 'templates' ? state.selectedTemplateId : undefined;
+    const reported = useRef<string>(undefined), report = useRef(onViewChange);
+    useEffect(() => { report.current = onViewChange; });
+    useEffect(() => {
+        const view = { nodeId: effectivePreviewNodeId, variantId: state.activeVariantId, ...(templateId ? { templateId } : {}) };
+        const key = JSON.stringify(view), first = reported.current === undefined;
+        if (reported.current === key) return;
+        reported.current = key;
+        if (!first) report.current(view);
+    }, [effectivePreviewNodeId, state.activeVariantId, templateId]);
+    return <ViewOnlyContext.Provider value={true}><ProjectEditorView {...viewOnlyModel(model)} /></ViewOnlyContext.Provider>;
 }
 
 const selectionFrom = (context: EditorEditContext, patch: Partial<HistorySelection> = {}): HistorySelection => {
@@ -1238,6 +1284,12 @@ function IncrementalProjectEditor(props: CommonProjectEditorProps & { incrementa
         const current = read();
         if (openAt.variantId !== current.activeVariantId) handleSelectVariant(openAt.variantId);
         if (!Object.hasOwn(current.nodes, openAt.nodeId)) return;
+        if (openAt.templateId && current.variants[openAt.variantId]?.templates[openAt.templateId]) {
+            if (current.viewMode !== 'templates') changeViewMode('templates');
+            select('template', openAt.templateId, false, false);
+            setSession({ templatePreviewNodeId: openAt.nodeId });
+            return;
+        }
         if (current.viewMode !== 'hierarchy') changeViewMode('hierarchy');
         select('node', openAt.nodeId, false, false);
     }, [openAt]);
@@ -1638,6 +1690,7 @@ function ProjectEditorView({
     // The narrow layouts (tablet/phone) follow the window; touch behaviour follows the pointer. A
     // narrow mouse window gets the narrow chrome and fit-to-width zoom but mouse input.
     const narrow = formFactor !== 'desktop';
+    const viewOnly = useViewOnly();
     const touchInput = useInputMode() === 'touch';
     // Narrow layouts: every page/template pick in the drawer closes it, including a pick of the one already
     // selected, which changes no state; the pick count is folded into the layout's navigation key.
@@ -1663,7 +1716,7 @@ function ProjectEditorView({
                         <Redo2 size={14} />
                     </button>
                 </div>
-                <button onClick={() => setSession({ showJsonModal: true })} className="p-1 px-2 text-slate-600 hover:bg-slate-100 rounded flex items-center gap-2 text-xs font-medium"><Code size={14} /> JSON</button>
+                <button onClick={() => setSession({ showJsonModal: true })} disabled={viewOnly} className={clsx("p-1 px-2 text-slate-600 hover:bg-slate-100 rounded flex items-center gap-2 text-xs font-medium", viewOnly && "opacity-40")}><Code size={14} /> JSON</button>
                 <div className="h-4 w-px bg-slate-300 mx-1 self-center"></div>
 
                 <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md p-1 pl-1">
@@ -1703,7 +1756,7 @@ function ProjectEditorView({
                         </button>
                         <button
                             onClick={() => setShowDeviceExport(true)}
-                            disabled={isExporting}
+                            disabled={isExporting || viewOnly}
                             className={clsx(
                                 "text-white bg-blue-600 hover:bg-blue-700 px-2 py-1 rounded-r border-l border-blue-500/50 flex items-center justify-center gap-1 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed",
                                 isExporting && "opacity-75 bg-blue-700"
@@ -1780,7 +1833,7 @@ function ProjectEditorView({
             multiSelect={multiSelect}
         />
     );
-    const propertiesElement = (
+    const propertiesPanel = (
         <PropertiesPanel
             incrementalActions={propertyActions}
             state={state}
@@ -1813,6 +1866,8 @@ function ProjectEditorView({
             ) : null}
         />
     );
+    const propertiesElement = viewOnly
+        ? <div {...switchedOff(true)} className="flex min-h-0 flex-1 flex-col">{propertiesPanel}</div> : propertiesPanel;
     // Narrow-layout chrome (phone top bar / tablet toolbar / overflow sheet) drives the same handlers the
     // desktop bars use. Built only for the narrow layouts: desktop never reads them (its DOM is unchanged) and
     // listPreviewNodes walks every node.
