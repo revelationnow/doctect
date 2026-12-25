@@ -13,7 +13,9 @@ const fixture = makeIncrementalProject(2);
 // Pure layout determines mutation positions; successful storage is seeded only by real normalization.
 const layout = decomposeProject(fixture, { storageGeneration: 'layout', projectId: fixture.id, incarnation: 'layout' });
 const count = stores.reduce((sum, store) => sum + layout[store].size, 0);
-const cases = Array.from({ length: count * 2 }, (_, index) => index + 1)
+// The old rows go in one range delete per store that holds any; the new rows are written one by one.
+const deletes = stores.filter(store => layout[store].size > 0).length;
+const cases = Array.from({ length: deletes + count }, (_, index) => index + 1)
   .flatMap(ordinal => ['AbortError', 'DataCloneError', 'QuotaExceededError'].map(name => ({ ordinal, name })));
 let h: Awaited<ReturnType<typeof createWorkspaceCommandHarness>>, batch: BulkDocumentBatch, before: Awaited<ReturnType<typeof physicalRows>>;
 beforeAll(async () => {
