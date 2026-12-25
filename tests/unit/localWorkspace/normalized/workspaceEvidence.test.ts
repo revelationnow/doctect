@@ -115,13 +115,15 @@ type Harness = Awaited<ReturnType<typeof createWorkspaceCommandHarness>>;
 const preset = (id: string) => ({ id, title: id, desc: '', isCustom: true as const, initialState: makeIncrementalProject(2).initialState });
 const pending = (id: string) => ({ id, targetProjectId: `${id}-target`, name: id, state: makeIncrementalProject(2).initialState, createdAt: '2026-10-01T00:00:00.000Z' });
 const puts = (count: number) => Array.from({ length: count }, () => 'put' as const);
-const deletes = (count: number) => Array.from({ length: count }, () => 'delete' as const);
+// A close deletes one range per store that holds any of the project's records.
+const countLayout = decomposeProject(project('count'), { storageGeneration: 'layout', projectId: 'count', incarnation: 'layout' });
+const deletes = projectStores.filter(name => countLayout[name].size > 0).map(() => 'delete' as const);
 const cases: { name: string; setup?: (h: Harness) => Promise<void>; intent(h: Harness): WorkspaceLifecycleIntent; operations: readonly ('put' | 'delete')[] }[] = [
   { name: 'create', intent: () => ({ type: 'create-and-activate-project', project: project('matrix-new') }), operations: puts(recordCount + 1) },
   { name: 'activate', intent: h => ({ type: 'activate-project', projectId: h.b.id }), operations: puts(1) },
-  { name: 'close', intent: h => ({ type: 'close-project', projectId: h.b.id }), operations: [...deletes(recordCount), ...puts(1)] },
+  { name: 'close', intent: h => ({ type: 'close-project', projectId: h.b.id }), operations: [...deletes, ...puts(1)] },
   { name: 'close-last', setup: async h => { await h.commit({ type: 'close-project', projectId: h.b.id }); },
-    intent: h => ({ type: 'close-project', projectId: h.a.id, successor: project('matrix-successor') }), operations: [...deletes(recordCount), ...puts(recordCount + 1)] },
+    intent: h => ({ type: 'close-project', projectId: h.a.id, successor: project('matrix-successor') }), operations: [...deletes, ...puts(recordCount + 1)] },
   { name: 'save-preset', intent: () => ({ type: 'save-custom-preset', preset: preset('matrix-preset') }), operations: puts(2) },
   { name: 'delete-preset', setup: async h => { for (const id of ['first', 'middle', 'last']) await h.commit({ type: 'save-custom-preset', preset: preset(id) }); },
     intent: () => ({ type: 'delete-custom-preset', presetId: 'middle' }), operations: ['delete', 'put', 'put'] },
