@@ -488,9 +488,9 @@ function EditorPageShell({
     <div
       ref={editorShellRef}
       data-editor-shell=""
+      className="flex h-screen w-screen flex-col overflow-hidden bg-slate-200"
       inert={isViewing || undefined}
       aria-hidden={isViewing || undefined}
-      className="flex h-screen w-screen flex-col overflow-hidden bg-slate-200"
     >
       {formFactor !== 'phone' && (
       <header className="z-20 flex h-12 shrink-0 items-center gap-3 border-b bg-white px-3 sm:gap-4 sm:px-4">
