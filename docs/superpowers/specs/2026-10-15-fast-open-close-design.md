@@ -125,3 +125,20 @@ IndexedDB time. Removing the stage/consume round trip (the gallery creating the 
 step and is out of scope here.
 
 Unit suite green except the onboarding bundle (regenerated last); Chromium e2e 53 passed, 2 skipped.
+
+## Bulk project delete (2026-12-25)
+
+Closing Daylight 2027 (5,993 rows) still took 7.5 to 10.2 s, about half of it deleting rows one by one. On the
+worker's own commit:
+
+- A removed project's rows are deleted with one range delete per store. The compare in the same transaction still
+  refuses unless each range holds exactly the captured rows, so a concurrent change is refused and nothing else is
+  deleted. Trusted Document Replace uses the same seal and gets the same change.
+- The seal reads each project range with `getAll` instead of a cursor, and accepts value-identical rows
+  (`sameValue`) without building their texts. A row that differs is still refused by its text.
+- `workspaceCommandCapture` groups the captured rows natively. Recovery, inspection and retry keep the metered path.
+
+One consequence: a closing project's row that no longer has a valid record shape, but has not changed since the
+capture, no longer blocks the close that deletes it.
+
+Production build, desktop Chromium, two runs each: 10.2 and 7.5 s before, 1.9 and 1.9 s after.

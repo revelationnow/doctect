@@ -162,6 +162,37 @@ describe('fast close commits', () => {
     for (const store of Object.keys(rows)) expect(rows[store].filter((row: any) => row.key?.[1] === 'closing')).toEqual([]);
   });
 
+  it('deletes the closed project with one range per store and leaves neighbouring project ids alone', async () => {
+    const project = (id: string) => ({ ...makeIncrementalProject(3), id });
+    for (const id of ['closin', 'closing', 'closing2', 'closing ']) await h.commit({ type: 'create-and-activate-project', project: project(id) });
+    const stores = NORMALIZED_STORE_NAMES.filter(store => store !== 'normalizationLedger');
+    const before = await physicalRows(h, stores), deletes: string[] = [];
+    h.environment.onWorkspaceOperation = operation => { if (operation.phase === 'write' && operation.method === 'delete') deletes.push(operation.store); };
+    await h.commit({ type: 'close-project', projectId: 'closing' }); h.environment.onWorkspaceOperation = undefined;
+    const after = await physicalRows(h, stores);
+    for (const store of stores) expect(after[store]).toEqual(before[store].filter((row: any) => row.key[1] !== 'closing'));
+    expect(deletes).toEqual(stores.filter(store => before[store].some((row: any) => row.key[1] === 'closing')));
+  });
+
+  it.each(['added', 'removed'] as const)('refuses a close, deleting nothing, when a record was %s between capture and seal', async change => {
+    await h.commit({ type: 'create-and-activate-project', project: { ...makeIncrementalProject(3), id: 'raced' } });
+    const [record] = (await physicalRows(h, ['projectNodes'])).projectNodes.filter((row: any) => row.key[1] === 'raced');
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const opening = h.indexedDB.open(h.databaseName); opening.onsuccess = () => resolve(opening.result); opening.onerror = () => reject(opening.error);
+    });
+    const stores = NORMALIZED_STORE_NAMES.filter(store => store !== 'normalizationLedger'), before = await physicalRows(h, stores);
+    try {
+      h.environment.workspaceFault = point => {
+        if (point.phase !== 'before-cas') return;
+        const store = db.transaction('projectNodes', 'readwrite').objectStore('projectNodes');
+        if (change === 'added') store.put({ ...record, key: [...record.key.slice(0, 3), 'zz-late'] }); else store.delete(record.key);
+      };
+      await expect(h.commit({ type: 'close-project', projectId: 'raced' })).rejects.toThrow(change === 'added' ? 'Workspace range grew' : 'Workspace range disappeared');
+    } finally { h.environment.workspaceFault = undefined; db.close(); }
+    const after = await physicalRows(h, stores);
+    for (const store of stores) expect(after[store].length).toBe(before[store].length + (store !== 'projectNodes' ? 0 : change === 'added' ? 1 : -1));
+  });
+
   it('refuses a close when a record of the closing project changed between capture and seal', async () => {
     await h.commit({ type: 'create-and-activate-project', project: { ...makeIncrementalProject(3), id: 'raced' } });
     const [record] = (await physicalRows(h, ['projectNodes'])).projectNodes.filter((row: any) => row.key[1] === 'raced');

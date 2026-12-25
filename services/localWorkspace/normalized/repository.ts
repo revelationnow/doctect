@@ -1938,7 +1938,7 @@ export function createNormalizedRepository(environment: NormalizedEnvironment): 
     finally { db?.close(); publishWorkspaceOperations(operations); }
   }
 
-  async function workspaceCommandCapture(capture: WorkspaceCapture, work: WorkRuntime): Promise<CapturedWorkspaceCommand & { marker: ActiveAuthority }> {
+  async function workspaceCommandCapture(capture: WorkspaceCapture, work: WorkRuntime, trusted = false): Promise<CapturedWorkspaceCommand & { marker: ActiveAuthority }> {
     try {
     let manifest: NormalizedWorkspaceManifest | undefined, marker: ActiveAuthority | undefined;
     const memberHeaders: ProjectHeader[] = [], presets: import('../schema').StoredPreset[] = [], pendingImports: StoredPendingImport[] = [];
@@ -1947,6 +1947,17 @@ export function createNormalizedRepository(environment: NormalizedEnvironment): 
     for (const scope of capture.scopes) await work.run(effect(1, () => { projects.push(image(scope)); }));
     for (let i = 0; i < capture.selections.length; i++) {
       const store = capture.selections[i].store;
+      if (trusted && stores.includes(store as ProjectStoreName)) {
+        await work.run(effect(1, () => {
+          for (const row of capture.rows[i]) {
+            const record = row.value as PhysicalRecord;
+            if (store === 'projectHeaders') memberHeaders.push(record as ProjectHeader);
+            for (const project of projects) if (record.key[0] === project.scope.storageGeneration && record.key[1] === project.scope.projectId
+              && (store === 'projectHeaders' || record.key[2] === project.scope.incarnation)) setRecord(project, store as ProjectStoreName, record);
+          }
+        }));
+        continue;
+      }
       for (const row of capture.rows[i]) {
         if (store === 'workspace') { requireContract(!manifest, 'Duplicate workspace capture'); manifest = await work.run(validateWorkspaceManifestWork(row.value)); }
         else if (store === 'normalizationLedger') {
@@ -1983,13 +1994,20 @@ export function createNormalizedRepository(environment: NormalizedEnvironment): 
     mutation?: RecordMutation, committed?: () => void, options: { nativeProjectCompare?: boolean; nativeImportCompare?: boolean } = {}): Promise<void> {
     let db: IDBDatabase | undefined;
     const observations = environment.onWorkspaceOperation ? [] as WorkspaceRepositoryOperation[] : undefined;
-    const operations: { store: WorkspaceStoreName; key: IDBValidKey; value?: unknown; method: 'add' | 'put' | 'delete' }[] = [];
+    const operations: { store: WorkspaceStoreName; key: IDBValidKey; range?: IDBKeyRange; value?: unknown; method: 'add' | 'put' | 'delete' }[] = [];
     const planOwner = work.own(0);
     try {
       // Prepare the complete write list before opening a transaction. No JS scan/yield during writes.
       if (mutation) {
         for (const scope of mutation.removeProjects) for (let i = 0; i < capture.selections.length; i++) {
           const selection = capture.selections[i]; if (!stores.includes(selection.store as ProjectStoreName)) continue;
+          // Bulk project delete: a range that holds only this project is deleted whole. The compare below runs in the
+          // same transaction and refuses unless the range holds exactly the captured rows, so nothing else is deleted.
+          if (selection.upper !== undefined && sameValue(selection.lower, selection.store === 'projectHeaders' ? prefix(scope).slice(0, 2) : prefix(scope))) {
+            if (capture.rows[i].length) await work.run(effect(1, () => { planOwner.grow(48);
+              operations.push({ store: selection.store, key: selection.lower!, range: workspaceRange(selection)!, method: 'delete' }); }));
+            continue;
+          }
           for (const row of capture.rows[i]) {
             const key = row.key as string[];
             if ((await work.run(compareStringsWork(key[0], scope.storageGeneration))) === 0
@@ -2037,6 +2055,8 @@ export function createNormalizedRepository(environment: NormalizedEnvironment): 
             : options.nativeImportCompare && selection.store === 'pendingImports'
               ? (raw: unknown) => envelopeFrameText('workspace-seal', raw as object) : undefined;
           if (nativeText) {
+            // Value-identical rows have identical text; only a difference needs the texts themselves.
+            if (sameValue(before.value, value)) { work.note('primitiveExceptions'); work.note('sealRows'); work.note('sealBytes', before.bytes); return; }
             const text = nativeText(value);
             try {
               complete = text === nativeText(before.value);
@@ -2067,7 +2087,7 @@ export function createNormalizedRepository(environment: NormalizedEnvironment): 
             const kind = operation.method === 'delete' ? 'delete' : 'put';
             environment.workspaceFault?.({ phase: `before-${kind}`, ordinal, store: operation.store, key: operation.key });
             const store = tx.objectStore(operation.store);
-            const request = operation.method === 'delete' ? store.delete(operation.key) : store[operation.method](operation.value);
+            const request = operation.method === 'delete' ? store.delete(operation.range ?? operation.key) : store[operation.method](operation.value);
             work.note('writes');
             observations?.push({ phase: 'write', transactionId: id, connectionId: opened.id,
               store: operation.store, method: operation.method, key: operation.key });
@@ -2084,6 +2104,16 @@ export function createNormalizedRepository(environment: NormalizedEnvironment): 
             request.onsuccess = () => guard(() => {
               if (request.result === undefined) requireContract(expected.length === 0, 'Workspace row disappeared');
               else { requireContract(expected.length === 1, 'Workspace row appeared'); compare(selection, expected[0], selection.key!, request.result); }
+              nextSelection();
+            });
+          } else if (options.nativeProjectCompare && stores.includes(selection.store as ProjectStoreName)) {
+            record(selection.store, 'getAll'); const objects = tx.objectStore(selection.store), range = workspaceRange(selection);
+            const keys = objects.getAllKeys(range), values = objects.getAll(range);
+            values.onsuccess = () => guard(() => {
+              work.note('eofChecks'); requireContract(keys.result.length === values.result.length, 'Workspace capture membership changed');
+              requireContract(values.result.length >= expected.length, 'Workspace range disappeared');
+              requireContract(values.result.length === expected.length, 'Workspace range grew');
+              expected.forEach((before, position) => compare(selection, before, keys.result[position], values.result[position]));
               nextSelection();
             });
           } else {
@@ -2203,7 +2233,7 @@ export function createNormalizedRepository(environment: NormalizedEnvironment): 
         // Fast Open and Close: one readonly transaction instead of one per row, as Trusted Document Replace reads;
         // the seal still compares every captured row inside the writing transaction.
         capture = await captureWorkspaceRowsAtomic(await workspaceSelections(input.batch, state.workspace, work), work, 'prepare-read');
-        const current = await workspaceCommandCapture(capture, work);
+        const current = await workspaceCommandCapture(capture, work, true);
         requireContract(await work.run(equalFrameWork(canonicalFrame(current.marker), canonicalFrame(state.authority))), 'Workspace activation changed');
         if (current.manifest.revision !== input.batch.expected.revision || current.manifest.coreDigest !== input.batch.expected.coreDigest) {
           const receipt = current.manifest.lastCommit;
@@ -2238,7 +2268,7 @@ export function createNormalizedRepository(environment: NormalizedEnvironment): 
         work.setContext('verify', 'target', 'proof');
         environment.workspaceFault?.({ phase: 'before-readback' });
         capture = await captureWorkspaceRowsAtomic(await workspaceSelections(input.batch, prepared.manifest, work), work, 'verify-read');
-        const after = await workspaceCommandCapture(capture, work);
+        const after = await workspaceCommandCapture(capture, work, true);
         requireContract(await work.run(equalFrameWork(canonicalFrame(after.marker), canonicalFrame(state.authority))), 'Workspace activation changed after commit');
         const verified = await verifyWorkspacePostconditions(input.batch, after, prepared.manifest.lastCommit!, work,
           { requestDigest, written: prepared.addProjects, writtenImports: prepared.putImports, hash });

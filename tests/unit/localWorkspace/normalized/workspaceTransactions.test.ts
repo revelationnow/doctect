@@ -311,7 +311,8 @@ describe('workspace transactions', () => {
     expect(await physicalRows(h, ['workspace', ...projectStores])).toEqual(before);
   });
 
-  it.each(Array.from({ length: matrixRecordCount }, (_, index) => index + 1))('aborts close atomically at actual delete ordinal %s', async ordinal => {
+  // A close deletes one range per store that holds any of the project's records.
+  it.each(Array.from({ length: projectStores.filter(store => matrixImage[store].size > 0).length }, (_, index) => index + 1))('aborts close atomically at actual delete ordinal %s', async ordinal => {
     ready(); const created = await h.commit({ type: 'create-and-activate-project', project: matrixProject });
     expect(projectStores.reduce((sum, store) => sum + created.projects[0].records[store].size, 0)).toBe(matrixRecordCount);
     const before = await physicalRows(h, ['workspace', ...projectStores]); let fired = false;
