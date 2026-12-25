@@ -89,7 +89,7 @@ export function GalleryDetailBody({ detail }: { detail: UseGalleryDetailResult }
                 <div className="flex flex-col gap-2 mt-6 max-w-xs">
                     <button onClick={openInEditor} disabled={busy !== null}
                         className="flex items-center justify-center gap-1.5 bg-blue-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">
-                        <ExternalLink size={14} /> {busy === 'open' ? 'Loading…' : 'Open in editor'}
+                        <ExternalLink size={14} /> {busy === 'open' ? 'Loading…' : 'Open'}
                     </button>
                     {project.category === 'templates' && (
                         <button onClick={downloadAsTemplate} disabled={busy !== null}

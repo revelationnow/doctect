@@ -14,7 +14,7 @@ describe('GalleryExplainer', () => {
     it('shows the three steps to signed-out visitors', () => {
         render(<GalleryExplainer />);
         expect(screen.getByText(/browse/i)).toBeInTheDocument();
-        expect(screen.getByText(/open in editor/i)).toBeInTheDocument();
+        expect(screen.getByText(/^②?\s*Open$/)).toBeInTheDocument();
         expect(screen.getByText(/make it yours/i)).toBeInTheDocument();
     });
 

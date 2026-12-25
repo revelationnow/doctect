@@ -63,7 +63,7 @@ describe('gallery card click opens an overlay modal; direct hits still get the f
         // assertion with within(): the page behind it keeps its own controls.
         fireEvent.click(await screen.findByRole('link', { name: /cool planner/i }));
         const modal = await screen.findByTestId('modal-backdrop');
-        expect(await within(modal).findByRole('button', { name: /open in editor/i })).toBeInTheDocument();
+        expect(await within(modal).findByRole('button', { name: 'Open' })).toBeInTheDocument();
         // The grid's own search input proves GalleryPage never unmounted underneath the modal.
         expect(screen.getByPlaceholderText(/search planners/i)).toBeInTheDocument();
     });

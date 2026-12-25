@@ -36,7 +36,7 @@ export function Spotlight({ item }: { item: GalleryItem }) {
                 <div className="flex items-center gap-3 mt-auto pt-4">
                     <button onClick={openInEditor}
                         className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg px-4 py-2">
-                        Open in editor
+                        Open
                     </button>
                     <GalleryLink projectId={item.id} className="text-sm text-blue-600 hover:underline">
                         See details

@@ -185,15 +185,15 @@ describe('HistoryModal', () => {
     });
 
     describe('clone mode', () => {
-        it('shows "Open in editor" buttons instead of "Restore"', async () => {
+        it('shows "Open" buttons instead of "Restore"', async () => {
             render(<HistoryModal cloudProjectId="proj-1" mode="clone" onClone={vi.fn()} onClose={vi.fn()} />);
-            expect(await screen.findAllByRole('button', { name: 'Open in editor' })).toHaveLength(2);
+            expect(await screen.findAllByRole('button', { name: 'Open' })).toHaveLength(2);
             expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument();
         });
 
         it('offers a Fork action per version only when onForkVersion is given, and forks by commit id', async () => {
             const bare = render(<HistoryModal cloudProjectId="proj-1" mode="clone" onClone={vi.fn()} onClose={vi.fn()} />);
-            await screen.findAllByRole('button', { name: 'Open in editor' });
+            await screen.findAllByRole('button', { name: 'Open' });
             expect(screen.queryByRole('button', { name: 'Fork' })).not.toBeInTheDocument();
             bare.unmount();
 
@@ -209,7 +209,7 @@ describe('HistoryModal', () => {
             const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
             const onClone = vi.fn();
             render(<HistoryModal cloudProjectId="proj-1" mode="clone" onClone={onClone} onClose={vi.fn()} />);
-            fireEvent.click((await screen.findAllByRole('button', { name: 'Open in editor' }))[0]);
+            fireEvent.click((await screen.findAllByRole('button', { name: 'Open' }))[0]);
             await waitFor(() => expect(onClone).toHaveBeenCalled());
             expect(confirmSpy).not.toHaveBeenCalled();
         });
@@ -218,17 +218,17 @@ describe('HistoryModal', () => {
             const staged = deferred<void>();
             const onClone = vi.fn(() => staged.promise);
             render(<HistoryModal cloudProjectId="proj-1" mode="clone" onClone={onClone} onClose={vi.fn()} />);
-            fireEvent.click((await screen.findAllByRole('button', { name: 'Open in editor' }))[0]);
+            fireEvent.click((await screen.findAllByRole('button', { name: 'Open' }))[0]);
             await waitFor(() => expect(onClone).toHaveBeenCalledWith({
                 state: commitState,
                 commitId: 'c2',
             }));
 
             expect(screen.getByRole('button', { name: 'Loading…' })).toBeDisabled();
-            expect(screen.getAllByRole('button', { name: 'Open in editor' })[0]).toBeDisabled();
+            expect(screen.getAllByRole('button', { name: 'Open' })[0]).toBeDisabled();
 
             staged.resolve();
-            await waitFor(() => expect(screen.getAllByRole('button', { name: 'Open in editor' })[0]).toBeEnabled());
+            await waitFor(() => expect(screen.getAllByRole('button', { name: 'Open' })[0]).toBeEnabled());
         });
 
         it('announces an exact staging failure without closing the modal', async () => {
@@ -236,13 +236,13 @@ describe('HistoryModal', () => {
             void failure.catch(() => {});
             const onClone = vi.fn(() => failure);
             render(<HistoryModal cloudProjectId="proj-1" mode="clone" onClone={onClone} onClose={vi.fn()} />);
-            fireEvent.click((await screen.findAllByRole('button', { name: 'Open in editor' }))[0]);
+            fireEvent.click((await screen.findAllByRole('button', { name: 'Open' }))[0]);
 
             expect(await screen.findByRole('alert')).toHaveTextContent(
                 'Could not prepare this project for the editor. Nothing was removed; try again.',
             );
             expect(screen.getByRole('heading', { name: 'Version history' })).toBeVisible();
-            expect(screen.getAllByRole('button', { name: 'Open in editor' })[0]).toBeEnabled();
+            expect(screen.getAllByRole('button', { name: 'Open' })[0]).toBeEnabled();
         });
 
         it('blocks same-tick close paths until a deferred staging rejection is visible', async () => {
@@ -260,7 +260,7 @@ describe('HistoryModal', () => {
                         onClose={onClose}
                     />,
                 );
-                const open = (await screen.findAllByRole('button', { name: 'Open in editor' }))[0];
+                const open = (await screen.findAllByRole('button', { name: 'Open' }))[0];
 
                 fireEvent.click(open);
                 fireEvent.click(view.container.querySelector('button')!);
@@ -290,7 +290,7 @@ describe('HistoryModal', () => {
             });
             const onClone = vi.fn();
             render(<HistoryModal cloudProjectId="proj-1" mode="clone" onClone={onClone} onClose={vi.fn()} />);
-            fireEvent.click((await screen.findAllByRole('button', { name: 'Open in editor' }))[0]);
+            fireEvent.click((await screen.findAllByRole('button', { name: 'Open' }))[0]);
             await waitFor(() => expect(onClone).toHaveBeenCalledWith({
                 state: rawCloneState,
                 commitId: 'c2',
@@ -307,7 +307,7 @@ describe('HistoryModal', () => {
             const onClone = vi.fn();
             render(<HistoryModal cloudProjectId="proj-1" mode="clone" onClone={onClone} onClose={vi.fn()} />);
 
-            fireEvent.click((await screen.findAllByRole('button', { name: 'Open in editor' }))[0]);
+            fireEvent.click((await screen.findAllByRole('button', { name: 'Open' }))[0]);
 
             await waitFor(() => expect(onClone).toHaveBeenCalledWith({
                 state: malformedOverflowState,
@@ -325,7 +325,7 @@ describe('HistoryModal', () => {
         it('shows a fallback error message when opening a version fails', async () => {
             vi.spyOn(cloudApi, 'getCommit').mockRejectedValue(new Error('boom'));
             render(<HistoryModal cloudProjectId="proj-1" mode="clone" onClone={vi.fn()} onClose={vi.fn()} />);
-            fireEvent.click((await screen.findAllByRole('button', { name: 'Open in editor' }))[0]);
+            fireEvent.click((await screen.findAllByRole('button', { name: 'Open' }))[0]);
             expect(await screen.findByText('Could not open this version')).toBeInTheDocument();
         });
     });

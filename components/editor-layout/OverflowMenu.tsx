@@ -131,6 +131,9 @@ export function OverflowMenu({ open, onClose, actions, chrome }: {
             <div ref={dialog} role="dialog" aria-modal="true" aria-label="More actions" tabIndex={-1}
                 onKeyDown={event => trapTab(event, dialog.current)}
                 className="max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] outline-none">
+                {chrome?.onView && (
+                    <Group title="View"><Item label="View pages" onClick={run(chrome.onView)} /></Group>
+                )}
                 {actions.hasSelection && (
                     <Group title="Selection">
                         <Item label="Duplicate selection" onClick={run(actions.duplicateSelection)} />

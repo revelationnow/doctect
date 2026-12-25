@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useBlocker } from 'react-router-dom';
 import type { BlockerFunction } from 'react-router-dom';
-import { AlertTriangle, Coffee, Github, Square, X } from 'lucide-react';
+import { AlertTriangle, Coffee, Eye, Github, Square, X } from 'lucide-react';
 import clsx from 'clsx';
 import { ProjectEditor } from '../components/ProjectEditor';
 import { TabBar } from '../components/TabBar';
@@ -20,7 +20,7 @@ import {
 import { useIncrementalProjectWrites } from '../hooks/useIncrementalProjectWrites';
 import { useEditorFormFactor } from '../hooks/useEditorFormFactor';
 import { FormFactorProvider } from '../components/editor-layout/FormFactorContext';
-import { BackDismissProvider, isSameRouteNavigation } from '../components/editor-layout/useBackDismiss';
+import { BackDismissProvider, isSameRouteNavigation, useBackDismiss } from '../components/editor-layout/useBackDismiss';
 import { EditorChromeContext, type EditorChrome } from '../components/editor-layout/EditorChromeContext';
 import { getNormalizedWorkspaceSession, isNormalizedWorkspaceStore } from '../services/localWorkspace/NormalizedWorkspaceStore';
 import type { WorkspaceEditingSession } from '../services/localWorkspace/workspaceEditingSession';
@@ -42,6 +42,8 @@ import type {
 import type { GeneratedProject } from '../services/validateGeneratedProject';
 import type { CloudProject } from '../services/cloudApi';
 import type { EditorOpenAt } from '../services/galleryOpen';
+import { computePageOrder } from '../services/pageLinks';
+import { ProjectViewer, ProjectViewerBoundary, type ProjectView } from '../components/workspace/ProjectViewer';
 import type { AppState } from '../types';
 import { TouchColorPickerHost } from '../components/color/TouchColorPickerHost';
 
@@ -55,11 +57,31 @@ export interface EditorPageProps {
   /** Gallery Direct Open: called once after the editor's first drawn frame, so the gate can lift its loading screen. */
   onReady?: () => void;
   openAt?: EditorOpenAt;
+  /** Begin in the viewer, on the active project. */
+  startInViewer?: boolean;
 }
 
 interface ClosingProjectIntent {
   projectId: string;
   authorityEpoch: number;
+}
+
+/** What the viewer is showing of an open project: its content when View was chosen, unsaved edits included. */
+interface Viewing { projectId: string; name: string; state: AppState }
+
+/** The page on screen: in template view, the selected page if it uses that template, otherwise the first that does. */
+const pageShown = (state: AppState): string => {
+  if (state.viewMode !== 'templates' || state.nodes[state.selectedNodeId]?.type === state.selectedTemplateId) return state.selectedNodeId;
+  return computePageOrder(state).find(id => state.nodes[id].type === state.selectedTemplateId) ?? state.selectedNodeId;
+};
+
+function EditorViewer({ viewing, onViewChange, onEdit, onFailed }: {
+  viewing: Viewing; onViewChange(view: ProjectView): void; onEdit(): void; onFailed(): void;
+}) {
+  useBackDismiss(true, onEdit);
+  return <ProjectViewerBoundary onFailed={onFailed}>
+    <ProjectViewer projectId={viewing.projectId} name={viewing.name} project={viewing.state} onViewChange={onViewChange} onEdit={onEdit} />
+  </ProjectViewerBoundary>;
 }
 
 const newProjectId = (): string => `proj_${crypto.randomUUID()}`;
@@ -129,7 +151,8 @@ function EditorPageShell({
   initialWarnings,
   onWorkspaceChange,
   onReady,
-  openAt,
+  openAt: openedAt,
+  startInViewer,
   writes,
   editing,
 }: EditorPageProps & { writes: PageWrites; editing?: WorkspaceEditingSession }): React.ReactElement {
@@ -168,6 +191,30 @@ function EditorPageShell({
   const closingProject = closingProjectIntent
     ? projects.find(project => project.id === closingProjectIntent.projectId)
     : undefined;
+
+  const readForViewer = (project: WorkspaceProject): Viewing => {
+    const { name, initialState } = editing ? editing.readProject(project.id, authorityEpochs.get(project.id)) : project;
+    return { projectId: project.id, name, state: { ...initialState, selectedNodeId: pageShown(initialState) } };
+  };
+  const [viewing, setViewing] = useState<Viewing | undefined>(() => (startInViewer && activeProject ? readForViewer(activeProject) : undefined));
+  const viewed = useRef<ProjectView | undefined>(undefined), viewButton = useRef<HTMLButtonElement>(null);
+  // The latest request wins: the one from the gate, then the page a viewer opened here was left on.
+  const [leftAt, setLeftAt] = useState<EditorOpenAt>();
+  const openAt = leftAt ?? openedAt;
+  const openViewer = () => {
+    if (!activeProject) return;
+    viewed.current = undefined;
+    try { setViewing(readForViewer(activeProject)); } catch (error) { setCommandError(commandErrorMessage(error)); }
+  };
+  const leaveViewer = () => {
+    if (viewing && viewed.current) setLeftAt({ projectId: viewing.projectId, ...viewed.current });
+    setViewing(undefined);
+  };
+  const isViewing = viewing !== undefined, wasViewing = useRef(isViewing);
+  useEffect(() => {
+    if (wasViewing.current && !isViewing) viewButton.current?.focus({ preventScroll: true });
+    wasViewing.current = isViewing;
+  }, [isViewing]);
 
   useEffect(() => {
     if (!hasUnsavedWork) return undefined;
@@ -382,9 +429,9 @@ function EditorPageShell({
   // the handlers above are plain closures rebuilt each render, so the chrome's callbacks reach
   // them through `latest` at call time (what a freshly rendered header would call) instead of
   // pinning one render's copies.
-  const latest = useRef({ handleActivateProject, downloadProjectJson, handleLinkCloud, handleRestoreState, retryProject });
+  const latest = useRef({ openViewer, handleActivateProject, downloadProjectJson, handleLinkCloud, handleRestoreState, retryProject });
   useLayoutEffect(() => {
-    latest.current = { handleActivateProject, downloadProjectJson, handleLinkCloud, handleRestoreState, retryProject };
+    latest.current = { openViewer, handleActivateProject, downloadProjectJson, handleLinkCloud, handleRestoreState, retryProject };
   });
   const activeSaveState = activeProject ? saveStates.get(activeProject.id) ?? SAVED_LOCALLY : null;
   // The sheet mounts the chrome's CloudMenu afresh on every ⋯ open; this keeps its fetched cloud
@@ -403,6 +450,7 @@ function EditorPageShell({
       setCommandError(null);
       setShowNewProjectModal(true);
     },
+    onView: activeProject ? () => latest.current.openViewer() : undefined,
     saveStatus: activeProject && activeSaveState ? (
       <LocalSaveStatus
         state={activeSaveState}
@@ -440,6 +488,8 @@ function EditorPageShell({
     <div
       ref={editorShellRef}
       data-editor-shell=""
+      inert={isViewing || undefined}
+      aria-hidden={isViewing || undefined}
       className="flex h-screen w-screen flex-col overflow-hidden bg-slate-200"
     >
       {formFactor !== 'phone' && (
@@ -471,6 +521,13 @@ function EditorPageShell({
             }}
           />
         </div>
+
+        {activeProject && (
+          <button ref={viewButton} type="button" onClick={openViewer} title="View the pages without editing"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-slate-300 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <Eye size={14} aria-hidden="true" /> View
+          </button>
+        )}
 
         {activeProject && (
           <LocalSaveStatus
@@ -626,6 +683,8 @@ function EditorPageShell({
       />
 
     </div>
+    {viewing && <EditorViewer viewing={viewing} onViewChange={view => { viewed.current = view; }} onEdit={leaveViewer}
+      onFailed={() => { setViewing(undefined); setCommandError('These pages could not be shown in the viewer.'); }} />}
     {navigationBlocked && (
       <UnsavedNavigationDialog
         backgroundRef={editorShellRef}

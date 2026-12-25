@@ -2,7 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CURRENT_SCHEMA_VERSION } from '../../services/migration';
-import { OpeningProjectViewer, OpeningViewerBoundary, type ViewableProject } from '../../components/workspace/OpeningProjectViewer';
+import { ProjectViewer, ProjectViewerBoundary, type ViewableProject } from '../../components/workspace/ProjectViewer';
 
 const generatePDF = vi.hoisted(() => vi.fn());
 vi.mock('../../services/pdfService', () => ({ generatePDF }));
@@ -24,19 +24,21 @@ const project = (patch: Partial<ViewableProject> = {}): ViewableProject => ({
 } as unknown as ViewableProject);
 
 const show = (value = project(), props = {}) => {
-  const onViewChange = vi.fn();
-  return { onViewChange, ...render(<OpeningProjectViewer projectId="proj_1" name="Planner" project={value} startedAt={performance.now()} estimateMs={17_000} onViewChange={onViewChange} {...props} />) };
+  const onViewChange = vi.fn(), onEdit = vi.fn(), wait = { startedAt: performance.now(), estimateMs: 17_000, ready: false };
+  const element = (more = {}) => <ProjectViewer projectId="proj_1" name="Planner" project={value} wait={wait} onViewChange={onViewChange} onEdit={onEdit} {...props} {...more} />;
+  const view = render(element());
+  return { onViewChange, onEdit, ...view, becomeReady: () => view.rerender(element({ wait: { ...wait, ready: true } })) };
 };
 const pageText = () => screen.getByRole('navigation', { name: 'Pages' }).textContent;
 
 beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ font: '', measureText: (value: string) => ({ width: value.length * 6 }) } as CanvasRenderingContext2D); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-it('shows the selected page with a saving message, a progress bar and rough time left', () => {
+it('shows the selected page with what to do meanwhile, a progress bar and rough time left', () => {
   const { onViewChange } = show();
-  expect(screen.getByRole('heading', { name: 'Opening “Planner”' })).toBeVisible();
-  expect(screen.getByRole('status')).toHaveTextContent('Saving to this browser. You can edit in a moment.');
-  expect(screen.getByRole('progressbar', { name: 'Saving the project' })).toHaveAttribute('aria-valuetext', 'About 15 seconds left');
+  expect(screen.getByRole('heading', { name: 'Planner' })).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('Look around while we get your editor ready.');
+  expect(screen.getByRole('progressbar', { name: 'Getting the editor ready' })).toHaveAttribute('aria-valuetext', 'About 15 seconds left');
   expect(screen.getByText('About 15 seconds left')).toBeVisible();
   expect(pageText()).toContain('Page root (1 of 3)');
   expect(onViewChange).not.toHaveBeenCalled();
@@ -77,6 +79,8 @@ it('follows page links and grid cells, resolving references, and hides a link th
   // One leading empty cell: the first item sits in the second column.
   expect(cells[0]).toHaveStyle({ left: '60px', top: '100px' });
   expect(cells[1]).toHaveStyle({ left: '10px', top: '120px' });
+  // Not grown by the editor's touch target rule, which would overlap neighbours.
+  expect(cells[0]).toHaveStyle({ width: '50px', height: '20px', minWidth: '0', minHeight: '0' });
   fireEvent.click(cells[1]);
   expect(pageText()).toContain('Page b');
   fireEvent.click(screen.getAllByRole('button', { name: 'Go to Page root' })[0]);
@@ -155,34 +159,69 @@ it('keeps every key press away from the editor mounted underneath', () => {
   } finally { window.removeEventListener('keydown', shortcut); }
 });
 
-it('falls back when the project cannot be drawn', () => {
+it('reports a project it cannot draw', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  render(<OpeningViewerBoundary fallback={<p>Checklist</p>}>
-    <OpeningProjectViewer projectId="proj_1" name="Broken" project={project({ nodes: {} })} startedAt={0} estimateMs={5000} onViewChange={() => {}} />
-  </OpeningViewerBoundary>);
-  expect(screen.getByText('Checklist')).toBeVisible();
-  expect(warn).toHaveBeenCalled();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), failed = vi.fn();
+  render(<ProjectViewerBoundary onFailed={failed}>
+    <ProjectViewer projectId="proj_1" name="Broken" project={project({ nodes: {} })} onViewChange={() => {}} onEdit={() => {}} />
+  </ProjectViewerBoundary>);
+  expect(failed).toHaveBeenCalledTimes(1); expect(warn).toHaveBeenCalled();
 });
 
-const toEditor = () => fireEvent.click(screen.getByRole('button', { name: 'Go to the editor' }));
+const toEditor = () => fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 const area = () => within(screen.getByRole('region', { name: 'Editor, view only' }));
 
-it('offers the editor when the wait is expected to pass five seconds, or does', async () => {
-  show().unmount();
-  vi.useFakeTimers();
-  show(project(), { estimateMs: 4000 });
-  expect(screen.queryByRole('button', { name: 'Go to the editor' })).not.toBeInTheDocument();
-  await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
-  expect(screen.getByRole('button', { name: 'Go to the editor' })).toBeVisible();
+it('rotates light phrases that screen readers skip, and keeps the plain line still', async () => {
+  vi.useFakeTimers(); show();
+  const phrase = () => screen.getByTestId('waiting-phrase');
+  const first = phrase().textContent;
+  expect(phrase()).toHaveAttribute('aria-hidden', 'true');
+  await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+  expect(phrase().textContent).not.toBe(first);
+  expect(screen.getByRole('status')).toHaveTextContent('Look around while we get your editor ready.');
+});
+
+it('stays on the page once the editor is ready, until Edit is chosen', () => {
+  const { onEdit, becomeReady } = show();
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  becomeReady();
+  expect(pageText()).toContain('Page a (2 of 3)');
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('waiting-phrase')).not.toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Keep reading, or choose Edit to begin.');
+  expect(onEdit).not.toHaveBeenCalled();
+  toEditor();
+  expect(onEdit).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('region', { name: 'Editor, view only' })).not.toBeInTheDocument();
+});
+
+it('hands over by itself from the view-only editor, which was opened to edit', () => {
+  const { onEdit, becomeReady } = show();
+  toEditor(); expect(onEdit).not.toHaveBeenCalled();
+  becomeReady(); expect(onEdit).toHaveBeenCalledTimes(1);
+});
+
+it('goes back from the view-only editor to the page being looked at there, and then waits for Edit', () => {
+  const { onEdit, onViewChange, becomeReady } = show();
+  toEditor(); fireEvent.click(area().getAllByText('Page b')[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'View' }));
+  expect(pageText()).toContain('Page b (3 of 3)');
+  expect(onViewChange).toHaveBeenLastCalledWith({ nodeId: 'b', variantId: 'light' });
+  becomeReady(); expect(onEdit).not.toHaveBeenCalled();
+});
+
+it('shows no wait for a project that is already open', () => {
+  const { onEdit } = show(project(), { wait: undefined });
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  toEditor(); expect(onEdit).toHaveBeenCalledTimes(1);
 });
 
 it('opens the editor view only on the page and variant being read, with the save progress kept, and follows picks', () => {
   const { onViewChange } = show(project({ selectedNodeId: 'a' }));
   fireEvent.change(screen.getByRole('combobox', { name: 'Variant' }), { target: { value: 'dark' } });
   toEditor();
-  expect(screen.getByRole('progressbar', { name: 'Saving the project' })).toBeVisible();
-  expect(screen.getByRole('status')).toHaveTextContent('View only until this is saved. Then you can edit.');
+  expect(screen.getByRole('progressbar', { name: 'Getting the editor ready' })).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('Just looking for now. Editing unlocks in a moment.');
   expect(area().getByTestId('editor-canvas')).toHaveTextContent('dark-only');
   expect(area().getByRole('button', { name: 'Export PDF' })).toBeEnabled();
   onViewChange.mockClear();

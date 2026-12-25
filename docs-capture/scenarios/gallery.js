@@ -947,7 +947,7 @@ export const shots = [
         // Element crop to the action-button column (GalleryDetailBody.tsx:54 --
         // the standalone detail page's only div.max-w-xs; the other match in
         // the codebase, NewProjectModal.tsx:118, never mounts here). Shows
-        // Open in editor + Download + Version history + Fork this project
+        // Open + Download + Version history + Fork this project
         // stacked together -- the tutorial's decision-table protagonists in one
         // legible figure, same crop rationale as AUTH_CARD / div.mt-10 above.
         await t.snap('div.max-w-xs');

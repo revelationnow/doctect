@@ -8,8 +8,6 @@ const DEFAULT_MS_PER_RECORD = 1.05;
 const RATE_LIMITS = { min: 0.05, max: 30 };
 /** Opens of fewer records are mostly fixed cost and say little about the rate. */
 const MIN_RECORDS_TO_LEARN = 2000;
-/** Below this the viewer would only flash past. */
-export const VIEWER_MIN_ESTIMATE_MS = 3000;
 export const BAR_AT_ESTIMATE = 0.9;
 export const BAR_LIMIT = 0.98;
 

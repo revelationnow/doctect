@@ -134,7 +134,7 @@ export function HistoryModal(props: HistoryModalProps) {
                                 <button disabled={busyKey !== null} onClick={() => select(c.id, isClone ? 'clone' : 'restore')}
                                     className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 disabled:opacity-50">
                                     {isClone ? <ExternalLink size={11} /> : <RotateCcw size={11} />}
-                                    {' '}{busyKey === `${isClone ? 'clone' : 'restore'}#${c.id}` ? 'Loading…' : (isClone ? 'Open in editor' : 'Restore')}
+                                    {' '}{busyKey === `${isClone ? 'clone' : 'restore'}#${c.id}` ? 'Loading…' : (isClone ? 'Open' : 'Restore')}
                                 </button>
                                 {isClone && props.onForkVersion && (
                                     <button disabled={busyKey !== null} onClick={() => select(c.id, 'fork')}

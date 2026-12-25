@@ -131,7 +131,7 @@ describe('GalleryDetailPage version history', () => {
         fireEvent.click(await screen.findByRole('button', { name: /version history/i }));
         const messageEl = await screen.findByText(/Initial save/);
         const row = messageEl.parentElement!.parentElement!;
-        fireEvent.click(within(row).getByRole('button', { name: 'Open in editor' }));
+        fireEvent.click(within(row).getByRole('button', { name: 'Open' }));
         expect(await screen.findByText('APP_MARKER')).toBeInTheDocument();
         expect(importProject.stageImport).toHaveBeenCalledWith(
             { name: 'Test Project', state: galleryState },
@@ -155,7 +155,7 @@ describe('GalleryDetailPage version history', () => {
         fireEvent.click(await screen.findByRole('button', { name: /version history/i }));
         const messageEl = await screen.findByText(/Initial save/);
         fireEvent.click(within(messageEl.parentElement!.parentElement!).getByRole('button', {
-            name: 'Open in editor',
+            name: 'Open',
         }));
 
         const importError = await screen.findByText(
@@ -178,22 +178,22 @@ describe('GalleryDetailPage generator source staging', () => {
         vi.spyOn(cloudApi, 'listIncomingMrs').mockResolvedValue([]);
     });
 
-    it('Open in editor navigates to the editor with a gallery request and does not stage', async () => {
+    it('Open navigates to the editor with a gallery request and does not stage', async () => {
         mockUseSession.mockReturnValue({ data: null });
         const galleryState = vi.spyOn(cloudApi, 'galleryState').mockResolvedValue({ name: 'Test Project', state: rawGalleryState });
         renderAt();
 
-        fireEvent.click(await screen.findByRole('button', { name: /open in editor/i }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
         expect(await screen.findByText('APP_MARKER')).toBeInTheDocument();
         expect(importProject.stageImport).not.toHaveBeenCalled();
         expect(galleryState).not.toHaveBeenCalled();
     });
 
-    it('ignores a second Open in editor activation before the route change commits', async () => {
+    it('ignores a second Open activation before the route change commits', async () => {
         mockUseSession.mockReturnValue({ data: null });
         const open = vi.spyOn(galleryOpen, 'openGalleryProjectInEditor');
         renderAt();
-        const button = await screen.findByRole('button', { name: /open in editor/i });
+        const button = await screen.findByRole('button', { name: 'Open' });
         act(() => { fireEvent.click(button); fireEvent.click(button); });
         expect(await screen.findByText('APP_MARKER')).toBeInTheDocument();
         expect(open).toHaveBeenCalledTimes(1);

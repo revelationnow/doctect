@@ -322,7 +322,7 @@ it('shows a large project while it is stored, then hands its page to the editor'
   window.localStorage.clear();
   const create = deferred<WorkspaceSnapshot>(), ready = deferred<void>();
   const { store, openAts } = openLarge(create.promise, ready.promise);
-  expect(await screen.findByRole('progressbar', { name: 'Saving the project' })).toBeVisible();
+  expect(await screen.findByRole('progressbar', { name: 'Getting the editor ready' })).toBeVisible();
   expect(store.commit).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('list')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
@@ -333,7 +333,14 @@ it('shows a large project while it is stored, then hands its page to the editor'
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
   expect(openAts.at(-1)).toBeUndefined();
   await act(async () => { ready.resolve(); });
+  // Ready, but the reader is not moved until they ask.
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'Pages' })).toHaveTextContent('Page d1 (3 of 4001)');
+  const wrapper = screen.getByTestId('editor').parentElement!;
+  expect(wrapper).toHaveAttribute('inert'); expect(openAts.at(-1)).toBeUndefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
+  expect(wrapper).not.toHaveAttribute('inert');
   expect(openAts.at(-1)).toEqual({ projectId: request.targetProjectId, nodeId: 'd1', variantId: 'v' });
 });
 
@@ -343,17 +350,43 @@ it('leaves the editor where the project was saved when the viewer was not used',
   await screen.findByRole('progressbar');
   await act(async () => { create.resolve(opened()); });
   await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByTestId('editor').parentElement).not.toHaveAttribute('inert');
   expect(openAts.at(-1)).toBeUndefined();
 });
 
-it.each([['a small project', { ...largeState(), nodes: { root: page('root', null) } }], ['a project it cannot read', { schemaVersion: CURRENT_SCHEMA_VERSION, nodes: null }]])(
-  'keeps the checklist for %s', async (_name, state) => {
-    openLarge(new Promise(() => {}), undefined, state);
+it('opens a small project in the viewer too, even when it is stored in an instant', async () => {
+  const { openAts } = openLarge(Promise.resolve(opened()), undefined, { ...largeState(), nodes: { root: page('root', null) } });
+  expect(await screen.findByRole('navigation', { name: 'Pages' })).toHaveTextContent('Page root (1 of 1)');
+  expect(await screen.findByTestId('editor')).toBeInTheDocument();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(screen.getByTestId('editor').parentElement).toHaveAttribute('inert');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByTestId('editor').parentElement).not.toHaveAttribute('inert');
+  expect(openAts.at(-1)).toBeUndefined();
+});
+
+it.each([['cannot read', { schemaVersion: CURRENT_SCHEMA_VERSION, nodes: null }], ['cannot draw', { ...largeState(), nodes: {} }]])(
+  'keeps the checklist for a project it %s, and then lifts by itself', async (_name, state) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {}); vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const create = deferred<WorkspaceSnapshot>();
+    openLarge(create.promise, undefined, state);
     await waitFor(() => expect(currentStep()).toBe('Preparing the project'));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     expect(currentStep()).toBe('Preparing the project');
+    await act(async () => { create.resolve(opened()); });
+    await waitFor(() => expect(screen.getByTestId('editor').parentElement).not.toHaveAttribute('inert'));
   });
+
+it.each([[true, true], [false, false]])('starts the editor in its viewer for a gallery version (%s), not for other imports', async (viewFirst, expected) => {
+  const snapshot = workspaceSnapshot(); snapshot.pendingImports = [pendingImport('Older')];
+  const store = fakeStore({ bootstrap: readyResult({ snapshot }) }); commitBy(store, { 'consume-import': async () => workspaceSnapshot() });
+  const seen: unknown[] = [];
+  render(<NormalizedWorkspaceBootstrapGate store={store} viewFirst={viewFirst} renderEditor={mount => { seen.push(Boolean(mount.startInViewer)); return <p>Mounted</p>; }} />);
+  await screen.findByText('Mounted');
+  expect(seen[0]).toBe(expected);
+});
 
 it('replaces the viewer with the error screen when storing fails, and starts clean on try again', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});

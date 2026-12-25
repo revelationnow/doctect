@@ -114,3 +114,22 @@ are added after the save, was offered and not chosen: closing the tab early woul
 - `ViewOnlyContext` hides or dims the edit controls. The pan tool stays on. Switched-off groups keep their place, so
   nothing jumps when editing unlocks. "Export as template" is off too: its dialog would vanish at the handover.
 - The page, variant and template view carry over to the full editor. Zoom and opened tree branches do not.
+
+## Viewer first for every open (2026-12-25)
+
+At the user's request the viewer is now where every gallery project opens, not a stopgap for large ones. This
+replaces what is said above about the 3 s limit, "Go to the editor" and the viewer lifting by itself.
+
+- `ProjectViewer` (was `OpeningProjectViewer`) shows every gallery open, small ones included, and stays when the
+  editor is ready. **Edit** leaves it. Before the editor is ready, Edit opens the view-only editor, which hands over by
+  itself, since whoever is there asked to edit; its **View** button goes back to the pages.
+- **View** in the editor's header (first in the phone's ⋯ menu) shows any open project in the same viewer, with
+  its live content, on the page on screen. The editor stays mounted, inert, underneath. Edit returns, and moves the
+  editor only if the page or variant was changed. On touch, the back gesture also returns.
+- An older version opened from a listing's history arrives as a pending import; the editor then starts in its viewer.
+  Forks, reloads and projects already in the browser go straight to the editor.
+- A project the viewer cannot draw keeps the checklist, which lifts by itself.
+- The wait is described in the reader's terms: rotating light phrases (`WaitingPhrase`, hidden from screen readers),
+  the time left, and one plain line saying what they can do. "Saving" is not mentioned. The block keeps its height when
+  the editor is ready, so the page does not move.
+- The gallery's "Open in editor" buttons read **Open**.

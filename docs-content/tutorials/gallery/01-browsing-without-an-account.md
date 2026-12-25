@@ -22,7 +22,7 @@ Click **Gallery** in the header (it's there on the landing page, the docs, and t
 
 Below them, the landing view is a set of curated rows:
 
-- **In the spotlight** — one project picked from the best rated, changing once a day, with its own **Open in editor** button.
+- **In the spotlight** — one project picked from the best rated, changing once a day, with its own **Open** button.
 - **Trending** — projects people are opening and forking right now. New projects get a fair shot here, and old favourites gradually make room.
 - **New** — the most recently published.
 - **One row per category** — Note templates, Planners, Trackers & habits, Journals & writing, Learning & study, Work & money, Home & hobbies, Games & play. The gallery works out each project's category by itself from its tags and name, so nobody has to file anything.
@@ -76,17 +76,17 @@ A project page collects everything its owner chose to publish:
 | **Fork and download counts** | Small live tallies of how often this project has been forked and downloaded. |
 | **Report** | A quiet link at the bottom of the actions. It asks for a reason and sends the project to the moderators — also available signed out. |
 
-And then there's the column of action buttons — [**Open in editor**](/docs/reference/open-in-editor), [**Download all variants (.zip)**](/docs/reference/download-all-variants), **Version history** — which the next three sections take one at a time. Signed out, a fourth line reads "Sign in to fork"; that's the one locked door, and we'll get to it.
+And then there's the column of action buttons — [**Open**](/docs/reference/open-in-editor), [**Download all variants (.zip)**](/docs/reference/download-all-variants), **Version history** — which the next three sections take one at a time. Signed out, a fourth line reads "Sign in to fork"; that's the one locked door, and we'll get to it.
 
-## Open in Editor — yours, instantly
+## Open — yours, instantly
 
-**Open in editor** does exactly what it says: it loads the project's published version into your own editor as a new tab, sitting alongside whatever you already had open. No account, no confirmation. From that moment it behaves like any project you built yourself — the same sidebar hierarchy, templates, and export buttons you used in [your first preset project](/docs/getting-started/first-project-from-preset), except the pages were designed by someone else.
+**Open** does exactly what it says: it loads the project's published version into your own editor as a new tab, sitting alongside whatever you already had open. No account, no confirmation. From that moment it behaves like any project you built yourself — the same sidebar hierarchy, templates, and export buttons you used in [your first preset project](/docs/getting-started/first-project-from-preset), except the pages were designed by someone else.
 
-A large planner takes a little while to save into your browser. You don't have to wait to look at it: its pages appear first, **view only**, under a thin bar with a rough estimate of the time left. Turn pages, follow the planner's own links, switch variant, or use **Download PDF** to get the variant you're looking at without waiting for the editor. If the wait is longer than a few seconds, **Go to the editor** opens the editor right away with its page tree and **Export PDF**; it stays view only until the save is done. When the save finishes, the full editor opens on the page you were viewing.
+It opens in the **viewer** first, so you can read before you edit. Turn pages, follow the planner's own links, switch variant, or use **Download PDF** to get the variant you're looking at. The editor gets ready behind it; a large planner takes a little while, and a thin bar with a rough estimate of the time left keeps you posted. Nothing moves when it's ready: the viewer stays until you choose **Edit**, and the editor opens on the page and variant you were looking at. Choose Edit sooner and you get the editor straight away with its page tree, templates and **Export PDF**, for looking only until editing unlocks. To read again later, choose **View** at the top of the editor, or in the **⋯** menu on a phone; it works for any project you have open.
 
 The important word is *yours*. What lands in your editor is a **copy with no strings attached**: it lives in your browser like any local project, and it keeps **no link back to the original**. Edit every page, delete half the hierarchy, export PDFs — the published project never knows, and nothing you do can touch it. There is deliberately no "update from the original" or "send changes back" on a copy like this.
 
-That last part is the difference between opening and [*forking*](/docs/reference/fork). A fork — the signed-in feature — creates a copy that **remembers where it came from**: it carries a "forked from" line, and it can propose its changes back to the original for the owner to review. Forking, and the merge requests it unlocks, get their own tutorials later in this track. If you just want the design, **Open in editor** is the whole story.
+That last part is the difference between opening and [*forking*](/docs/reference/fork). A fork — the signed-in feature — creates a copy that **remembers where it came from**: it carries a "forked from" line, and it can propose its changes back to the original for the owner to review. Forking, and the merge requests it unlocks, get their own tutorials later in this track. If you just want the design, **Open** is the whole story.
 
 ## Download all variants
 
@@ -100,13 +100,13 @@ Projects filed under **Note templates** — single pages meant to sit behind you
 
 The third button, **Version history**, opens a list of the project's published versions — newest first, the current one marked **HEAD** — each with the owner's own message describing what changed, and a timestamp.
 
-![The Version history modal over the project page, listing two published versions with an Open in editor action on each](/docs-assets/gallery/version-history-clone.png "Every published version is one click from becoming a fresh local project")
+![The Version history modal over the project page, listing two published versions with an Open action on each](/docs-assets/gallery/version-history-clone.png "Every published version is one click from becoming a fresh local project")
 
-Every row has its own **Open in editor**. Click one on an older version and that snapshot — not the current one — opens as a brand-new local project in your editor. It's the same no-strings copy as before: nothing you have open is touched or replaced, which is why there's no "are you sure?" step, and the cloned old version has no link back either. Grabbed the current version earlier and preferred how the cover looked two releases ago? Clone both and compare them side by side, tab against tab.
+Every row has its own **Open**. Click one on an older version and that snapshot — not the current one — opens as a brand-new local project in your editor. It's the same no-strings copy as before: nothing you have open is touched or replaced, which is why there's no "are you sure?" step, and the cloned old version has no link back either. Grabbed the current version earlier and preferred how the cover looked two releases ago? Clone both and compare them side by side, tab against tab.
 
 > [!NOTE]
 > The history you see here is the list of versions the owner **published** — each entry is a deliberate release. The private saves an owner makes between publishes never appear; work in progress stays theirs until they choose to publish again.
 
 ## Where the line actually is
 
-You've now used everything the gallery offers an anonymous visitor: curated rows, search that reads names, descriptions, and tags, filters by category, device, rating, and tag, shareable filtered URLs, overlay and standalone project pages, no-strings copies via **Open in editor**, zipped PDFs of every variant, and clones of any published version. The only things that asked you to sign in were the ones that *say* something to other people — rating, reviewing, forking, publishing your own work. Those are what the rest of this track is about, starting with creating an account and saving your first project to the cloud.
+You've now used everything the gallery offers an anonymous visitor: curated rows, search that reads names, descriptions, and tags, filters by category, device, rating, and tag, shareable filtered URLs, overlay and standalone project pages, no-strings copies via **Open**, zipped PDFs of every variant, and clones of any published version. The only things that asked you to sign in were the ones that *say* something to other people — rating, reviewing, forking, publishing your own work. Those are what the rest of this track is about, starting with creating an account and saving your first project to the cloud.
