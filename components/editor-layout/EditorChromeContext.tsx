@@ -12,6 +12,8 @@ export interface EditorChrome {
     onSelectProject: (id: string) => void;
     onCloseProject: (id: string) => void;
     onNewProject: () => void;
+    /** Show the active project in the viewer. Omitted when there is none to show. */
+    onView?: () => void;
     saveStatus: React.ReactNode;
     cloudMenu: React.ReactNode;
     accountMenu: React.ReactNode;

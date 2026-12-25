@@ -43,10 +43,10 @@ describe('Spotlight', () => {
         expect(screen.getByText(/plot and draft a novel/i)).toBeInTheDocument();
     });
 
-    it('"Open in editor" navigates to /app at once with a gallery request and does not stage', async () => {
+    it('"Open" navigates to /app at once with a gallery request and does not stage', async () => {
         const galleryState = vi.spyOn(cloudApi, 'galleryState').mockResolvedValue({ name: 'Novel Story Studio', state: { nodes: [] } });
         renderIt();
-        fireEvent.click(screen.getByRole('button', { name: /open in editor/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Open' }));
         const editor = await screen.findByText(/EDITOR_MARKER/);
         expect(editor).toHaveTextContent('"galleryId":"p1"');
         expect(editor).toHaveTextContent('"name":"Novel Story Studio"');
@@ -54,10 +54,10 @@ describe('Spotlight', () => {
         expect(importProject.stageImport).not.toHaveBeenCalled();
     });
 
-    it('ignores a second "Open in editor" activation before the route change commits', async () => {
+    it('ignores a second "Open" activation before the route change commits', async () => {
         const open = vi.spyOn(galleryOpen, 'openGalleryProjectInEditor');
         renderIt();
-        const button = screen.getByRole('button', { name: /open in editor/i });
+        const button = screen.getByRole('button', { name: 'Open' });
         act(() => { fireEvent.click(button); fireEvent.click(button); });
         expect(await screen.findByText(/EDITOR_MARKER/)).toBeInTheDocument();
         expect(open).toHaveBeenCalledTimes(1);

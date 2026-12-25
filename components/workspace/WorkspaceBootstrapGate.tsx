@@ -37,6 +37,8 @@ export interface WorkspaceEditorMount {
   onReady(): void;
   /** Gallery View First: where the viewer was left, set once when it lifts. */
   openAt?: EditorOpenAt;
+  /** Show the active project in the viewer first; Edit leaves it. */
+  startInViewer?: boolean;
 }
 
 export interface WorkspaceBootstrapGateProps {
@@ -44,6 +46,8 @@ export interface WorkspaceBootstrapGateProps {
   renderEditor: (mount: WorkspaceEditorMount) => React.ReactElement;
   /** Gallery Direct Open (normalized stores only): a request to open behind the loading screen. */
   galleryOpen?: GalleryOpenRequest;
+  /** A pending import that came from the gallery opens in the viewer (normalized stores only). */
+  viewFirst?: boolean;
   /** Called once when the request is opened or dropped, before the editor mounts, so the route can clear it. */
   onGalleryOpenSettled?(): void;
   onBackToGallery?(galleryId: string): void;

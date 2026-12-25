@@ -55,7 +55,7 @@ describe('GalleryDetailModal', () => {
     it('renders the project content inside the modal', async () => {
         renderAt();
         expect(await screen.findByText('Test Project')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /open in editor/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
     });
 
     it('shows a loading state before the project loads', async () => {

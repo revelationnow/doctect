@@ -1,4 +1,5 @@
 import { Check, Circle, Database, LoaderCircle } from 'lucide-react';
+import { WaitingPhrase } from './WaitingPhrase';
 import type { WorkspaceBootstrapPhase } from '../../services/localWorkspace/index';
 
 export const PHASE_LABELS: Record<WorkspaceBootstrapPhase, string> = {
@@ -116,7 +117,7 @@ export function WorkspaceBootstrapScreen({ phase, opening, overlay }: WorkspaceB
           {heading}
         </h1>
         <p className="mt-3 max-w-[68ch] text-sm leading-6 text-slate-600 sm:text-base">
-          Getting everything ready. This can take a few seconds on a phone.
+          <WaitingPhrase />
         </p>
         <ol className="mt-7 space-y-3 text-sm">
           {opening.steps.map((step, index) => {

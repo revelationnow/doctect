@@ -120,13 +120,15 @@ function EditorRoute() {
   const location = useLocation();
   const navigate = useNavigate();
   const [galleryOpen] = useState(() => readGalleryOpenRequest(location.state));
+  const [viewFirst] = useState(() => (location.state as { viewFirst?: unknown } | null)?.viewFirst === true);
   return (
     <WorkspaceBootstrapGate
       store={localWorkspaceStore}
       galleryOpen={galleryOpen}
+      viewFirst={viewFirst}
       onGalleryOpenSettled={() => navigate('/app', { replace: true, state: null })}
       onBackToGallery={id => navigate(`/gallery/${id}`, { replace: true })}
-      renderEditor={({ store, initialWorkspace, initialWarnings, onWorkspaceChange, onReady, openAt }) => (
+      renderEditor={({ store, initialWorkspace, initialWarnings, onWorkspaceChange, onReady, openAt, startInViewer }) => (
         <EditorPage
           store={store}
           initialWorkspace={initialWorkspace}
@@ -134,6 +136,7 @@ function EditorRoute() {
           onWorkspaceChange={onWorkspaceChange}
           onReady={onReady}
           openAt={openAt}
+          startInViewer={startInViewer}
         />
       )}
     />

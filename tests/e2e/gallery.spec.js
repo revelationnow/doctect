@@ -359,8 +359,9 @@ test.describe('Gallery', () => {
         });
 
         await pageB.goto(`/gallery/${projectId}`);
-        await pageB.getByRole('button', { name: /open in editor/i }).click();
+        await pageB.getByRole('button', { name: 'Open', exact: true }).click();
         await pageB.waitForURL('**/app', { timeout: 15000 });
+        await pageB.getByRole('button', { name: 'Edit', exact: true }).click();
         await expect(pageB.getByTitle('Close Project')).toHaveCount(2, { timeout: 10000 });
         await openAndAssertIdleSource(pageB, trapSource, markerServer);
         await pageB.getByRole('button', { name: 'Close generator' }).click();
@@ -535,7 +536,7 @@ test.describe('Gallery', () => {
             const errors = [];
             anonymous.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
             await anonymous.goto(`/gallery/${project.id}`);
-            await anonymous.getByRole('button', { name: /open in editor/i }).click();
+            await anonymous.getByRole('button', { name: 'Open', exact: true }).click();
             await anonymous.waitForURL('**/app', { timeout: 20000 });
             await expect(anonymous.getByTestId('project-tab').filter({ hasText: name })).toBeVisible();
             expect(errors.filter(text => text.includes('Could not stage'))).toEqual([]);
@@ -546,7 +547,7 @@ test.describe('Gallery', () => {
 
     test('gallery open shows the loading screen and opens the project once', async ({ page, browser }) => {
         test.setTimeout(90000);
-        // Gallery Direct Open: "Open in editor" navigates to /app at once and the bootstrap gate
+        // Gallery Direct Open: "Open" navigates to /app at once and the bootstrap gate
         // downloads and creates the project behind the loading screen. Settling the request
         // replaces the history entry, so a reload afterwards bootstraps the saved workspace
         // instead of opening the listing a second time.
@@ -563,10 +564,21 @@ test.describe('Gallery', () => {
             const tabs = anonymous.getByTestId('project-tab').filter({ hasText: name });
             const errorHeading = anonymous.getByRole('heading', { name: /Couldn’t open/ });
             await anonymous.goto(`/gallery/${project.id}`);
-            await anonymous.getByRole('button', { name: /open in editor/i }).click();
-            // The heading must be on screen as soon as the route changes; 5s is generous.
-            await expect(anonymous.getByRole('heading', { name: `Opening “${name}”` })).toBeVisible({ timeout: 5000 });
-            await expect(tabs).toBeVisible({ timeout: 20000 });
+            await anonymous.getByRole('button', { name: 'Open', exact: true }).click();
+            // The checklist or, once downloaded, the viewer: both name the project. 5s is generous.
+            await expect(anonymous.getByRole('heading', { name })).toBeVisible({ timeout: 5000 });
+            // Even a small project stays in the viewer, over the ready editor, until Edit is chosen.
+            await expect(anonymous.getByRole('status')).toContainText('choose Edit', { timeout: 20000 });
+            await expect(anonymous.getByRole('navigation', { name: 'Pages' })).toBeVisible();
+            await anonymous.getByRole('button', { name: 'Edit', exact: true }).click();
+            await expect(anonymous.getByRole('navigation', { name: 'Pages' })).toBeHidden();
+            await expect(tabs).toBeVisible();
+
+            // And back again from the editor.
+            await anonymous.getByRole('button', { name: 'View', exact: true }).click();
+            await expect(anonymous.getByRole('navigation', { name: 'Pages' })).toContainText('Root');
+            await anonymous.getByRole('button', { name: 'Edit', exact: true }).click();
+            await expect(tabs).toBeVisible();
             await expect(errorHeading).toHaveCount(0);
 
             await anonymous.reload();
@@ -595,7 +607,7 @@ test.describe('Gallery', () => {
             const anonymous = await visitor.newPage();
             const tabs = anonymous.getByTestId('project-tab').filter({ hasText: name });
             await anonymous.goto(`/gallery/${project.id}`);
-            await anonymous.getByRole('button', { name: /open in editor/i }).click();
+            await anonymous.getByRole('button', { name: 'Open', exact: true }).click();
             await anonymous.waitForURL('**/app');
             await anonymous.reload();
             await expect(tabs).toHaveCount(1, { timeout: 20000 });
@@ -629,8 +641,8 @@ test.describe('Gallery', () => {
             const anonymous = await visitor.newPage();
             await anonymous.addInitScript(() => localStorage.setItem('doctect-opening-rate', '30'));
             await anonymous.goto(`/gallery/${project.id}`);
-            await anonymous.getByRole('button', { name: /open in editor/i }).click();
-            const progress = anonymous.getByRole('progressbar', { name: 'Saving the project' });
+            await anonymous.getByRole('button', { name: 'Open', exact: true }).click();
+            const progress = anonymous.getByRole('progressbar', { name: 'Getting the editor ready' });
             await expect(progress).toBeVisible({ timeout: 20000 });
             await anonymous.keyboard.press('ArrowRight');
             await expect(anonymous.getByRole('navigation', { name: 'Pages' })).toContainText('Sheet 1 (2 of 1501)');
@@ -639,7 +651,7 @@ test.describe('Gallery', () => {
             expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
 
             // The editor itself, view only until the save is done.
-            await anonymous.getByRole('button', { name: 'Go to the editor' }).click();
+            await anonymous.getByRole('button', { name: 'Edit', exact: true }).click();
             const early = anonymous.getByRole('region', { name: 'Editor, view only' });
             await expect(early.getByRole('button', { name: 'Export PDF' })).toBeVisible();
             await expect(early.locator('[data-node-id="page_0"]')).toBeVisible();

@@ -155,7 +155,7 @@ export function useGalleryDetail(id: string | undefined): UseGalleryDetailResult
                 { name: project.name, state },
                 { sourceKey: `gallery-history:${project.id}:${commitId}` },
             );
-            navigate('/app');
+            navigate('/app', { state: { viewFirst: true } });
         } catch (error) {
             console.error('Could not stage the gallery version for the editor:', error);
             throw new Error(IMPORT_STAGE_ERROR_MESSAGE);

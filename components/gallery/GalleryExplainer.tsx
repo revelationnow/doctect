@@ -7,7 +7,7 @@ const DISMISS_KEY = 'gallery-explainer-dismissed';
 
 const STEPS = [
     { n: '①', title: 'Browse', text: 'Real, finished document products' },
-    { n: '②', title: 'Open in editor', text: 'Free, instantly, no account' },
+    { n: '②', title: 'Open', text: 'Free, instantly, no account' },
     { n: '③', title: 'Make it yours', text: 'Edit, fork, republish' },
 ];
 
