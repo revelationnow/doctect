@@ -1,7 +1,7 @@
 # Self-hosted companion, step 1: gallery to tablet
 
 **Date:** 2026-12-29
-**Status:** Approved 2026-12-29. Being built.
+**Status:** Approved 2026-12-29. Built, tested on a Paper Pro Move.
 
 ## Why
 
@@ -122,8 +122,13 @@ Two 2-page PDFs and a 39-page planner (0.6 MB) were sent through the add-only mo
 - reMarkable's terms on this kind of access have not been confirmed. They must be checked before anyone is charged for a hosted version.
 - We have not measured the largest upload reMarkable accepts, or how long Daylight takes to upload.
 
-## Built, before the final test on the tablet (2026-12-29)
+## Built and tested on the tablet (2026-12-29)
 
 The whole path works in a browser with a stand-in for reMarkable's cloud. The live Daylight 2027 for Paper
 Pro Move opened in 3.7 s; making its PDF (1,203 pages, 46.3 MB) and handing it over took 15.8 s on a busy
-computer. The upload to the real cloud and the result on the tablet are still to be measured.
+computer.
+
+On the Paper Pro Move, sent from the Docker image: a one-page chess score sheet took 2.9 s and Daylight 2027
+(1,203 pages) 28.8 s, from pressing Send to reMarkable having it, making the PDF included. Daylight showed on
+the tablet within about a minute. Pages showed and links worked in both. That existing documents stay
+untouched is proven against the stand-in cloud; it was not separately checked on the tablet.
