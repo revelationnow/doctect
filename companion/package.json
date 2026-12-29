@@ -1,0 +1,16 @@
+{
+  "name": "pdf-architect-companion",
+  "version": "0.1.0",
+  "description": "Self-hosted server that sends planners from the PDF Architect gallery to your reMarkable.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node server/index.js" },
+  "dependencies": {
+    "better-sqlite3": "12.4.1",
+    "express": "5.2.1",
+    "express-rate-limit": "8.5.2",
+    "rmapi-js": "15.0.0"
+  }
+}
