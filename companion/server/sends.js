@@ -8,6 +8,9 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { TabletError } from './tablet.js';
 
+/** The upload was refused as a whole: nothing can have reached the tablet. */
+const NEVER_ARRIVED = ['unpaired', 'folder-gone', 'not-pdf'];
+
 const KEEP_OPENED_MS = 15 * 60_000;
 
 const MESSAGES = {
@@ -73,13 +76,18 @@ export function createSends({ store, gallery, tablet, maxPdfBytes, log, now = Da
                 if (!force) return fail(id, 'unsure', error, token);
             }
         }
+        const bytes = await readFile(store.pdfPath(id));
         try {
-            const bytes = await readFile(store.pdfPath(id));
             const { documentId } = await tablet.addPdf(token, { sendId: id, name: send.name, bytes, folderId: send.folderId });
             return finish(id, documentId);
         } catch (error) {
-            const documentId = await tablet.findSend(token, id).catch(() => null); // Only the answer may have been lost.
-            return documentId ? finish(id, documentId) : fail(id, 'failed', error, token);
+            if (NEVER_ARRIVED.includes(error?.code)) return fail(id, 'failed', error, token);
+            try {
+                const documentId = await tablet.findSend(token, id); // Only the answer may have been lost.
+                return documentId ? finish(id, documentId) : fail(id, 'failed', error, token);
+            } catch {
+                return fail(id, 'unsure', error, token);
+            }
         }
     };
     const enqueue = (id, work) => {
@@ -159,9 +167,13 @@ export function createSends({ store, gallery, tablet, maxPdfBytes, log, now = Da
                 if (status === 'sending') {
                     enqueue(id, async () => {
                         const token = store.getSetting('token');
-                        const documentId = token && await tablet.findSend(token, id).catch(() => null);
-                        if (documentId) finish(id, documentId);
-                        else store.updateSend(id, { status: 'failed', error: 'interrupted' });
+                        try {
+                            const documentId = token && await tablet.findSend(token, id);
+                            if (documentId) finish(id, documentId);
+                            else store.updateSend(id, { status: 'failed', error: 'interrupted' });
+                        } catch {
+                            store.updateSend(id, { status: 'unsure', error: 'interrupted' });
+                        }
                     });
                 }
             }

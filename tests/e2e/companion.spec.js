@@ -116,11 +116,11 @@ test('a planner goes from the gallery to the tablet', async ({ page, browser, br
     await expect(own.getByRole('heading', { name: 'Send another copy?' })).toBeVisible();
     cloud.setOffline(true);
     await own.getByRole('button', { name: 'Send another copy' }).click();
-    await expect(own.getByText('Not sent. reMarkable could not be reached.')).toBeVisible({ timeout: 30_000 });
+    await expect(own.getByText(/The connection to reMarkable was lost/)).toBeVisible({ timeout: 30_000 });
     await own.getByRole('link', { name: 'Sent', exact: true }).click();
     await own.reload();
     await expect(own.getByRole('listitem')).toHaveCount(2);
-    const failed = own.getByRole('listitem').filter({ hasText: 'Not sent.' });
+    const failed = own.getByRole('listitem').filter({ hasText: 'connection to reMarkable was lost' });
     const [download] = await Promise.all([own.waitForEvent('download'), failed.getByRole('link', { name: 'Download PDF' }).click()]);
     expect(readFileSync(await download.path()).subarray(0, 5).toString()).toBe('%PDF-');
     cloud.setOffline(false);

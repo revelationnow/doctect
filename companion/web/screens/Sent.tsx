@@ -10,6 +10,11 @@ const REASONS: Record<string, string> = {
   rejected: 'reMarkable did not accept the upload. Its cloud may have changed.',
 };
 
+const UNSURE: Record<string, string> = {
+  offline: 'The connection to reMarkable was lost.',
+  interrupted: REASONS.interrupted,
+};
+
 /** One send, followed until it settles. */
 export function SendState({ initial }: { initial: Send }) {
   const [send, setSend] = useState(initial), [problem, setProblem] = useState('');
@@ -42,10 +47,10 @@ export function SendState({ initial }: { initial: Send }) {
       <p role="status" className={`state ${send.status}`}>
         {send.status === 'sending' && 'Sending to reMarkable. You can close this tab.'}
         {send.status === 'sent' && 'Sent. It appears on your tablet after its next sync.'}
-        {send.status === 'making' && 'Being made in another tab.'}
+        {send.status === 'making' && 'Being made in another tab, or left unfinished.'}
         {send.status === 'cancelled' && 'Cancelled.'}
         {send.status === 'failed' && `Not sent. ${REASONS[send.error ?? ''] ?? REASONS.rejected}`}
-        {send.status === 'unsure' && 'The companion cannot tell whether this arrived. Check your tablet first, so that you do not get it twice.'}
+        {send.status === 'unsure' && `${UNSURE[send.error ?? ''] ?? 'reMarkable did not answer as expected.'} This may already be on your tablet. Try again looks for it first; Send anyway does not.`}
       </p>
       {problem && <Problem>{problem}</Problem>}
       {send.status === 'failed' && <div className="buttons">
@@ -53,8 +58,9 @@ export function SendState({ initial }: { initial: Send }) {
         {send.error !== 'folder-gone' && <button onClick={() => retry(false)}>Try again</button>}
         {download}{dismiss}
       </div>}
+      {send.status === 'making' && <div className="buttons">{dismiss}</div>}
       {send.status === 'unsure' && <div className="buttons">
-        <button onClick={() => retry(false)}>Check again</button><button onClick={() => retry(true)}>Send anyway</button>{download}{dismiss}
+        <button onClick={() => retry(false)}>Try again</button><button onClick={() => retry(true)}>Send anyway</button>{download}{dismiss}
       </div>}
     </>
   );

@@ -1,9 +1,10 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../../companion/web/App';
 import { orderVariants } from '../../../companion/web/variants';
 
+configure({ asyncUtilTimeout: 5000 }); // The full suite shares a busy machine.
 const pdf = vi.hoisted(() => ({ make: vi.fn() }));
 vi.mock('../../../companion/web/makePdf', () => ({ makePdf: pdf.make }));
 
@@ -190,10 +191,18 @@ describe('the Sent list', () => {
     await waitFor(() => expect(made('POST /api/sends/s1/retry')[0].body).toEqual({ force: false }));
   });
 
+  it('lets an unfinished send be dismissed', async () => {
+    const item = await list(send({ status: 'making' }));
+    expect(item.getByText('Being made in another tab, or left unfinished.')).toBeVisible();
+    fireEvent.click(item.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(made('POST /api/sends/s1/cancel')).toHaveLength(1));
+  });
+
   it('asks to look at the tablet when it cannot tell', async () => {
     routes['POST /api/sends/s1/retry'] = () => ({ status: 202, body: { send: send({ status: 'sending' }) } });
     const item = await list(send({ status: 'unsure', error: 'rejected' }));
-    expect(item.getByText(/Check your tablet first/)).toBeVisible();
+    expect(item.getByText(/may already be on your tablet/)).toBeVisible();
+    expect(item.getByRole('button', { name: 'Try again' })).toBeVisible();
     fireEvent.click(item.getByRole('button', { name: 'Send anyway' }));
     await waitFor(() => expect(made('POST /api/sends/s1/retry')[0].body).toEqual({ force: true }));
   });

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -70,4 +70,12 @@ it('keeps the token in the database only', () => {
     store.setSetting('token', 'secret-token');
     expect(readFileSync(join(dataDir, 'companion.db')).length).toBeGreaterThan(0);
     expect(existsSync(join(dataDir, 'token'))).toBe(false);
+});
+
+it('leaves no trace of a deleted setting on disk', () => {
+    const onDisk = () => readdirSync(dataDir).filter(name => name.startsWith('companion.db')).map(name => readFileSync(join(dataDir, name)).toString('latin1')).join('');
+    store.setSetting('token', 'a-very-secret-token');
+    expect(onDisk()).toContain('a-very-secret-token');
+    store.deleteSetting('token');
+    expect(onDisk()).not.toContain('a-very-secret-token');
 });

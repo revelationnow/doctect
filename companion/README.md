@@ -6,8 +6,8 @@ choose and puts it on your reMarkable. No downloading, no cables.
 ## Read this first
 
 - **It gets access to your whole reMarkable account.** reMarkable does not seem to offer anything narrower.
-  The companion only reads your list of files and adds new ones; it has no code to change or delete
-  anything. The access key is kept in the data folder on your server, unencrypted, so anyone who can read
+  The companion looks through your files' names and details, and adds new files. It does not open what
+  you wrote, and it has no code to change or delete anything. The access key is kept in the data folder on your server, unencrypted, so anyone who can read
   that folder can reach your account.
 - **It is unofficial.** It uses reMarkable's cloud the way their own apps do, through the open-source
   [rmapi-js](https://github.com/hafacc/rmapi). reMarkable has not approved it and could break it
@@ -50,8 +50,9 @@ You need Docker and a copy of this repository.
 
 Sending the same planner again always adds a new copy. The one you have written in is never touched.
 
-If a send fails, the **Sent** page keeps the PDF so you can try again or download it. If the companion
-cannot tell whether a send arrived, look at your tablet before choosing **Send anyway**.
+If a send fails, the **Sent** page keeps the PDF so you can try again or download it. If the connection
+broke, the companion may not know whether the planner arrived: **Try again** looks for it first and is
+safe, **Send anyway** does not look.
 
 ## Reaching it from other devices
 
@@ -89,7 +90,8 @@ Everything is in the `/data` volume, including the access key. To back it up, st
 the volume; keep the copy as safe as a password. If you use a folder instead of a volume, it must belong to
 user id 1000.
 
-If you forget the password, start again with an empty volume and pair again. Nothing on the tablet changes.
+If you forget the password, start again with an empty volume, pair again, and remove the old device at
+[my.remarkable.com](https://my.remarkable.com/). Nothing on the tablet changes.
 
 To end its access for good, press **Unpair** and also remove the device at
 [my.remarkable.com](https://my.remarkable.com/). It is listed as a desktop app on Linux. Unpairing alone only

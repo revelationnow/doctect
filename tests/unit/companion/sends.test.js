@@ -118,7 +118,7 @@ describe('when the upload goes wrong', () => {
     it('keeps the PDF and sends it once on retry', async () => {
         cloud.setOffline(true);
         const send = await sendAll();
-        expect(send).toMatchObject({ status: 'failed', error: 'offline' });
+        expect(send).toMatchObject({ status: 'unsure', error: 'offline' });
         expect(existsSync(store.pdfPath(send.id))).toBe(true);
         cloud.setOffline(false);
         sends.retry(send.id);
@@ -137,7 +137,8 @@ describe('when the upload goes wrong', () => {
     it('does not add a second copy when the first arrived unnoticed', async () => {
         tablet.addPdf = async (...args) => { await realTablet.addPdf(...args); cloud.setOffline(true); throw new TabletError('offline'); };
         const send = await sendAll();
-        expect(send.status).toBe('failed');
+        expect(send.status).toBe('unsure'); // It did arrive, so "failed" would be untrue.
+        await expect(start()).rejects.toMatchObject({ code: 'already-sent', sends: [{ id: send.id }] });
         cloud.setOffline(false);
         sends.retry(send.id);
         await sends.idle();
@@ -157,6 +158,14 @@ describe('when the upload goes wrong', () => {
         sends.retry(send.id, { force: true });
         await sends.idle();
         expect(store.getSend(send.id).status).toBe('sent');
+    });
+
+    it('says failed when it looked and the document is not there, or nothing can have been uploaded', async () => {
+        tablet.addPdf = async () => { throw new TabletError('offline'); };
+        expect(await sendAll()).toMatchObject({ status: 'failed', error: 'offline' });
+        tablet.findSend = async () => { throw new TabletError('offline'); };
+        tablet.addPdf = async () => { throw new TabletError('folder-gone'); };
+        expect(await sendAll()).toMatchObject({ status: 'failed', error: 'folder-gone' });
     });
 
     it('forgets a refused token but keeps the PDF for after pairing again', async () => {
@@ -212,7 +221,7 @@ it('settles sends the server was in the middle of when it stopped', async () => 
     expect(store.getSend(making).status).toBe('cancelled');
     expect(store.getSend('arrived').status).toBe('sent');
     expect(store.getSend('lost')).toMatchObject({ status: 'failed', error: 'interrupted' });
-    expect(store.getSend('unknown')).toMatchObject({ status: 'failed', error: 'interrupted' });
+    expect(store.getSend('unknown')).toMatchObject({ status: 'unsure', error: 'interrupted' });
     expect(readdirSync(join(dataDir, 'pdfs')).sort()).toEqual(['lost.pdf', 'unknown.pdf']);
     expect(cloud.items()).toHaveLength(1);
 });

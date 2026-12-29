@@ -25,7 +25,7 @@ function PairForm({ model: known, onChange }: { model: string | null; onChange()
       <h1>Pair your reMarkable</h1>
       <div className="notice">
         <p>Pairing gives this server access to your whole reMarkable account. reMarkable does not seem to offer anything narrower.</p>
-        <p>The companion only reads your list of files and adds new ones. It has no code to change or delete anything. Your access stays on this server.</p>
+        <p>The companion looks through your files' names and details, and adds new files. It does not open what you wrote, and it has no code to change or delete anything. Your access stays on this server.</p>
       </div>
       <ActionForm submit="Pair" action={async () => { await api.setModel(model); await api.pair(code.trim()); window.location.hash = '#/'; await onChange(); }}>
         <Field label="Your tablet" hint="Versions made for it are shown first."><ModelSelect value={model} onChange={setModel} /></Field>

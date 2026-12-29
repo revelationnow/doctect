@@ -30,6 +30,7 @@ export function openStore(dataDir) {
 
     const db = new Database(file);
     db.pragma('journal_mode = WAL');
+    db.pragma('secure_delete = ON'); // Overwrites what is deleted, so that a forgotten token is really gone.
     db.exec(`
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sends (
@@ -48,7 +49,10 @@ export function openStore(dataDir) {
         setSetting: (key, value) => {
             db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value);
         },
-        deleteSetting: key => { db.prepare('DELETE FROM settings WHERE key = ?').run(key); },
+        deleteSetting: key => {
+            db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+            db.pragma('wal_checkpoint(TRUNCATE)'); // The write-ahead log still holds the old value until then.
+        },
 
         createSend: row => {
             const keys = Object.keys(row);
@@ -62,7 +66,8 @@ export function openStore(dataDir) {
         },
         getSend: id => db.prepare(`${SELECT} WHERE id = ?`).get(id) ?? null,
         listSends: () => db.prepare(`${SELECT} ORDER BY created_at DESC, rowid DESC`).all(),
-        findSent: galleryId => db.prepare(`${SELECT} WHERE gallery_id = ? AND status = 'sent' ORDER BY created_at DESC`).all(galleryId),
+        /** Earlier sends that are, or may be, on the tablet. */
+        findSent: galleryId => db.prepare(`${SELECT} WHERE gallery_id = ? AND status IN ('sent', 'sending', 'unsure') ORDER BY created_at DESC`).all(galleryId),
 
         writeProject: (id, json) => {
             const path = projectPath(id), partial = `${path}.partial`;

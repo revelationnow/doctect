@@ -22,7 +22,7 @@ export class GalleryError extends Error {
     }
 }
 
-export function createGallery({ baseUrl, maxProjectBytes, fetch = globalThis.fetch }) {
+export function createGallery({ baseUrl, maxProjectBytes }) {
     const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
 
     const read = async (path, { limit = MAX_SMALL_BYTES, ms = SHORT_MS } = {}) => {
