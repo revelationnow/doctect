@@ -10,7 +10,7 @@ choose and puts it on your reMarkable. No downloading, no cables.
   anything. The access key is kept in the data folder on your server, unencrypted, so anyone who can read
   that folder can reach your account.
 - **It is unofficial.** It uses reMarkable's cloud the way their own apps do, through the open-source
-  [rmapi-js](https://github.com/erikbrinkman/rmapi-js). reMarkable has not approved it and could break it
+  [rmapi-js](https://github.com/hafacc/rmapi). reMarkable has not approved it and could break it
   at any time.
 - **Do not put it directly on the internet.** Keep it on your own computer or home network, or behind a
   VPN such as Tailscale or WireGuard.
