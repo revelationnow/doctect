@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Markdown from 'react-markdown';
 import type { AppState } from '../../../types';
 import { loadProjectState } from '../../../services/loadProjectState';
 import { api, ApiError, type GalleryDetail, type Send } from '../api';
@@ -112,7 +113,6 @@ export function Planner({ galleryId, model, onUnpaired }: { galleryId: string; m
           {detail.previews.map((preview, index) => <img key={preview.id} src={`/api/thumbnails/${encodeURIComponent(preview.id)}`} alt={`Preview ${index + 1}`} />)}
         </div>
       )}
-      {detail?.description && <p className="description">{detail.description}</p>}
 
       <div className="panel">
         {step.at === 'choose' && <>
@@ -164,6 +164,15 @@ export function Planner({ galleryId, model, onUnpaired }: { galleryId: string; m
           <button onClick={() => setStep({ at: 'choose' })}>Send another version</button>
         </>}
       </div>
+
+      {detail?.description && (
+        <div className="description">
+          <Markdown disallowedElements={['img']} components={{
+            h1: 'h2', // The page has its own title.
+            a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+          }}>{detail.description}</Markdown>
+        </div>
+      )}
     </section>
   );
 }

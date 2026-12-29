@@ -53,7 +53,9 @@ const made = (key: string) => calls.filter(call => call.key === key);
 const openPlanner = async () => {
   window.location.hash = '#/planner/g1';
   render(<App />);
-  return screen.findByRole('button', { name: 'Send to tablet' });
+  const button = await screen.findByRole('button', { name: 'Send to tablet' });
+  await waitFor(() => expect(button).toBeEnabled()); // Once the planner itself is loaded.
+  return button;
 };
 
 it('puts versions with the shape of the chosen tablet first', () => {
@@ -172,6 +174,15 @@ describe('sending', () => {
     act(() => { window.location.hash = '#/sent'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await waitFor(() => expect(made('POST /api/sends/s1/cancel')).toHaveLength(1));
   });
+});
+
+it('shows the description formatted, after the Send panel, and loads nothing from it', async () => {
+  routes['GET /api/gallery/g1'] = () => ({ body: { project: { id: 'g1', name: 'D', author: 'a', previews: [], description: '## Inside\n\n- **Two** pages\n\n![x](https://evil.test/x.png) [site](https://ok.test) <b>raw</b>' } } });
+  const button = await openPlanner(), heading = await screen.findByRole('heading', { name: 'Inside' });
+  expect(button.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByRole('listitem')).toHaveTextContent('Two pages');
+  expect(document.querySelector('.description img')).toBeNull();
+  expect(screen.getByRole('link', { name: 'site' })).toHaveAttribute('rel', 'noreferrer');
 });
 
 describe('the Sent list', () => {
