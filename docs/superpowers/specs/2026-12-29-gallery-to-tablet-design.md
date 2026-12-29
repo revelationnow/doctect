@@ -121,3 +121,9 @@ Two 2-page PDFs and a 39-page planner (0.6 MB) were sent through the add-only mo
 - `rmapi-js` 15 is new and little used. The add-only module keeps it replaceable.
 - reMarkable's terms on this kind of access have not been confirmed. They must be checked before anyone is charged for a hosted version.
 - We have not measured the largest upload reMarkable accepts, or how long Daylight takes to upload.
+
+## Built, before the final test on the tablet (2026-12-29)
+
+The whole path works in a browser with a stand-in for reMarkable's cloud. The live Daylight 2027 for Paper
+Pro Move opened in 3.7 s; making its PDF (1,203 pages, 46.3 MB) and handing it over took 15.8 s on a busy
+computer. The upload to the real cloud and the result on the tablet are still to be measured.
