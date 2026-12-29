@@ -1,7 +1,7 @@
 # Self-hosted companion, step 1: gallery to tablet
 
 **Date:** 2026-12-29
-**Status:** Awaiting approval. Nothing is built.
+**Status:** Approved 2026-12-29. Being built.
 
 ## Why
 
@@ -110,6 +110,10 @@ The user chose a self-hosted server whose own page pulls from the gallery and pu
 - **Automated:** `rmapi-js` includes a pretend reMarkable account for tests. We use it for pairing, sending, refused tokens, lost connections and clashes with another device, and check that everything already in the account is unchanged.
 - **Same PDF:** a gallery sample made by the companion must match the app's export page for page.
 - **Real tablet:** on the Paper Pro Move, first a two-page PDF, then Daylight 2027. Check that links work, that existing documents are untouched, and note how long each step takes.
+
+### Result on a real tablet (2026-12-29, Paper Pro Move)
+
+Two 2-page PDFs and a 39-page planner (0.6 MB) were sent through the add-only module. All appeared, every page showed and links worked. Each took 8.5 to 10.1 seconds, reading it back from the account included. The library records every PDF as one page; the tablet corrected that itself.
 
 ## Open risks
 
