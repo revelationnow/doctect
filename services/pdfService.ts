@@ -733,6 +733,8 @@ interface GeneratePDFOptions {
     pageNodeIds?: string[];
     /** Called, and awaited, before each page. A caller that returns to the event loop here keeps the page responsive. */
     onPage?: (done: number, total: number) => void | Promise<void>;
+    /** Called for each font that could not be loaded. The PDF is still made, with a substitute. */
+    onFontError?: (family: string, variant: string) => void;
 }
 
 export const generatePDF = async (state: AppState, options: GeneratePDFOptions = {}) => {
@@ -844,6 +846,7 @@ export const generatePDF = async (state: AppState, options: GeneratePDFOptions =
                     doc.addFont(fileName, registeredFamily, variant);
                 } catch (err) {
                     console.error(`[PDFService] Error loading font ${family} ${variant}:`, err);
+                    options.onFontError?.(family, String(variant));
                 }
             })());
         }

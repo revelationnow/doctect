@@ -1,0 +1,15 @@
+# Only what the page and the server are built from. Nothing else enters the build.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!types.ts
+!constants
+!services
+!shared
+!companion
+**/node_modules
+**/dist
+**/.env*
+**/*.db
+**/*.sqlite*
